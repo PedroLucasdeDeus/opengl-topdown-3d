@@ -59,6 +59,7 @@
 - Compilador: w64devkit (gcc + make portátil), instalado em `C:\Users\Pedro\tools\w64devkit` (fora do repositório). O outro Pedro pode usar o mesmo ou qualquer MinGW com `make`.
 - freeglut 3.8.0 compilado como biblioteca estática e versionado em `third_party/freeglut/` (sem DLL).
 - No PowerShell, na raiz do projeto: `$env:Path = "C:\Users\Pedro\tools\w64devkit\bin;$env:Path"; make run`
+- `make test` compila e roda `tests/test_collision.c` (colisões e leitura da fase 1). Não usar o nome `near` em código C: é macro do Windows.
 - `src/stubs.c` tem funções `weak` temporárias; as definições reais (player.c, enemy_ai.c etc.) assumem sozinhas e o arquivo some quando todas existirem.
 - Em `game.h`, não usar o nome `MAX_PATH` (conflita com o Windows); o do caminho da BFS é `PATH_MAX_LEN`.
 

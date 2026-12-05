@@ -23,6 +23,7 @@ WEAK void player_update(float dt)
         g.player.pos.y += d.y / len * speed * dt;
         g.player.legsAngle = atan2f(d.y, d.x);
     }
+    resolve_circle_level(&g.player.pos, g.player.radius, &g.level);
     g.player.angle = atan2f(g.input.mouseWorld.y - g.player.pos.y,
                             g.input.mouseWorld.x - g.player.pos.x);
 }
