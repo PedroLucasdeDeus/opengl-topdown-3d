@@ -58,9 +58,11 @@ static void draw_floor(void)
     glBegin(GL_QUADS);
     for (z = 0; z < g.level.h; z++) {
         for (x = 0; x < g.level.w; x++) {
+            const FloorInfo *fl;
             if (g.level.tiles[z][x] == TILE_WALL) continue;
-            if ((x + z) & 1) glColor3f(0.16f, 0.12f, 0.24f);
-            else             glColor3f(0.10f, 0.08f, 0.16f);
+            fl = floor_info(g.level.floorKind[z][x]);    /* cor do piso: depois vira textura */
+            if ((x + z) & 1) glColor3fv(fl->colorA);
+            else             glColor3fv(fl->colorB);
             glVertex3f((float)x,     0, (float)z);
             glVertex3f((float)x,     0, (float)z + 1);
             glVertex3f((float)x + 1, 0, (float)z + 1);
@@ -88,6 +90,21 @@ static void draw_walls(void)
         for (x = 0; x < g.level.w; x++)
             if (g.level.tiles[z][x] == TILE_WALL)
                 draw_box(x + 0.5f, z + 0.5f, 1.0f, 1.6f, 1.0f);
+}
+
+/* Moveis do cenario: por enquanto uma caixa de cor e altura da tabela do scenery.c.
+ * Para usar um modelo .OBJ, desenhe-o aqui no lugar da caixa quando pi->model != NULL. */
+static void draw_props(void)
+{
+    int x, z;
+    for (z = 0; z < g.level.h; z++)
+        for (x = 0; x < g.level.w; x++) {
+            const PropInfo *pi;
+            if (g.level.tiles[z][x] != TILE_PROP) continue;
+            pi = prop_info(g.level.propKind[z][x]);
+            glColor3fv(pi->color);
+            draw_box(x + 0.5f, z + 0.5f, pi->size, pi->height, pi->size);
+        }
 }
 
 /* Folha da porta girando em torno da dobradica (uma ponta da celula), ate 90 graus para
@@ -396,6 +413,7 @@ void render(void)
     draw_floor();
     draw_walls();
     draw_doors();
+    draw_props();
     draw_pickups();
     draw_enemies();
     draw_player();
