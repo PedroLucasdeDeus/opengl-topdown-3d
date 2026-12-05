@@ -37,7 +37,7 @@ typedef struct {
  * espalhamento, mude o padrao; o numero de balas por tiro e o tamanho dele.
  * Os atrasos fazem algumas balas sairem um pouco depois do clique. */
 static const float SHOTGUN_PATTERN[] = { -9.0f, -6.0f, -3.0f, 0.0f, 3.0f, 6.0f, 9.0f };
-static const float SHOTGUN_DELAY[]   = { 0.0f, 0.3f, 0.09f, 0.0f, 0.11f, 0.0f, 0.07f };
+static const float SHOTGUN_DELAY[]   = { 0.0f, 0.03f, 0.09f, 0.0f, 0.08f, 0.0f, 0.07f };
 #define SHOTGUN_PELLETS ((int)(sizeof SHOTGUN_PATTERN / sizeof SHOTGUN_PATTERN[0]))
 
 /* Uma linha por WeaponType, na ordem do enum. A municao cheia fica no game.h. */
