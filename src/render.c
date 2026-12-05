@@ -270,7 +270,92 @@ static const char *weapon_name(WeaponType w)
     }
 }
 
-/* Texto 2D por cima da cena: projecao ortografica em pixels, sem luz e sem z-buffer. */
+/* Teletransporte de saida: um anel no chao com um cristal que gira. Cinza enquanto ainda ha
+ * inimigos vivos (saida fechada); ciano pulsando quando abre. */
+static void draw_exit(void)
+{
+    int open;
+    float pulse;
+
+    if (!g.level.hasExit) return;
+    open = !EXIT_REQUIRES_CLEAR || enemies_alive() == 0;
+    pulse = 0.65f + 0.35f * sinf(g.time * 5.0f);
+
+    glDisable(GL_LIGHTING);               /* cor chapada: brilha como neon */
+    if (open) glColor3f(0.1f * pulse, 0.95f * pulse, 1.0f * pulse);
+    else      glColor3f(0.25f, 0.25f, 0.30f);
+
+    glPushMatrix();
+    glTranslatef(g.level.exitPos.x, 0.1f, g.level.exitPos.y);
+    glPushMatrix();
+    glRotatef(90.0f, 1, 0, 0);            /* o anel nasce de pe (plano XY): deita no chao */
+    glutSolidTorus(0.06, 0.42, 8, 28);
+    glPopMatrix();
+    glTranslatef(0.0f, 0.55f, 0.0f);
+    glRotatef(g.time * 120.0f, 0, 1, 0);
+    glScalef(0.22f, 0.32f, 0.22f);
+    glutSolidOctahedron();
+    glPopMatrix();
+
+    glEnable(GL_LIGHTING);
+}
+
+/* ---------- texto 2D (HUD, menu e telas de fim) ---------- */
+
+/* Liga a projecao ortografica em pixels (origem embaixo a esquerda), sem luz e sem z-buffer. */
+static void begin_2d(int w, int h)
+{
+    glDisable(GL_LIGHTING);
+    glDisable(GL_DEPTH_TEST);
+    glMatrixMode(GL_PROJECTION);
+    glPushMatrix();
+    glLoadIdentity();
+    gluOrtho2D(0, w, 0, h);
+    glMatrixMode(GL_MODELVIEW);
+    glPushMatrix();
+    glLoadIdentity();
+}
+
+static void end_2d(void)
+{
+    glPopMatrix();
+    glMatrixMode(GL_PROJECTION);
+    glPopMatrix();
+    glMatrixMode(GL_MODELVIEW);
+    glEnable(GL_DEPTH_TEST);
+    glEnable(GL_LIGHTING);
+}
+
+static void draw_text(int x, int y, float r, float gr, float b, const char *s)
+{
+    glColor3f(r, gr, b);
+    glRasterPos2i(x, y);
+    glutBitmapString(GLUT_BITMAP_HELVETICA_18, (const unsigned char *)s);
+}
+
+/* Largura do texto em pixels, para centralizar. */
+static int text_width(const char *s)
+{
+    return glutBitmapLength(GLUT_BITMAP_HELVETICA_18, (const unsigned char *)s);
+}
+
+static void draw_centered(int w, int y, float r, float gr, float b, const char *s)
+{
+    draw_text((w - text_width(s)) / 2, y, r, gr, b, s);
+}
+
+/* Escurece a cena atras das telas de fim para o texto ler bem. */
+static void dim_screen(int w, int h)
+{
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(0.0f, 0.0f, 0.0f, 0.65f);
+    glBegin(GL_QUADS);
+    glVertex2i(0, 0); glVertex2i(w, 0); glVertex2i(w, h); glVertex2i(0, h);
+    glEnd();
+    glDisable(GL_BLEND);
+}
+
 static void draw_hud(void)
 {
     char buf[128];
@@ -282,31 +367,50 @@ static void draw_hud(void)
     else
         snprintf(buf, sizeof buf, "Arma: %s   Pontos: %d", weapon_name(pl->weapon), g.score);
 
-    glDisable(GL_LIGHTING);
-    glDisable(GL_DEPTH_TEST);
-    glMatrixMode(GL_PROJECTION);
-    glPushMatrix();
-    glLoadIdentity();
-    gluOrtho2D(0, w, 0, h);
-    glMatrixMode(GL_MODELVIEW);
-    glPushMatrix();
-    glLoadIdentity();
+    begin_2d(w, h);
+    draw_text(12, h - 26, 1.0f, 1.0f, 1.0f, buf);
 
-    glColor3f(1.0f, 1.0f, 1.0f);
-    glRasterPos2i(12, h - 26);
-    glutBitmapString(GLUT_BITMAP_HELVETICA_18, (const unsigned char *)buf);
+    snprintf(buf, sizeof buf, "Fase %d - %s   Inimigos: %d/%d", g.levelIndex + 1,
+             level_name(g.levelIndex), enemies_alive(), g.enemyCount);
+    draw_text(12, h - 52, 0.8f, 0.8f, 1.0f, buf);
+    if (g.state == STATE_PLAYING && g.level.hasExit && EXIT_REQUIRES_CLEAR && enemies_alive() == 0)
+        draw_text(12, h - 78, 0.2f, 1.0f, 1.0f, "Saida aberta! Va ate o teletransporte");
+
     if (g.state == STATE_DEAD) {
-        glColor3f(1.0f, 0.3f, 0.3f);
-        glRasterPos2i(12, h - 52);
-        glutBitmapString(GLUT_BITMAP_HELVETICA_18, (const unsigned char *)"Voce morreu - R para reiniciar");
+        dim_screen(w, h);
+        draw_centered(w, h / 2 + 20, 1.0f, 0.3f, 0.3f, "Voce morreu");
+        draw_centered(w, h / 2 - 12, 1.0f, 1.0f, 1.0f, "R para reiniciar a fase   |   M para o menu");
+    } else if (g.state == STATE_LEVEL_CLEAR) {
+        snprintf(buf, sizeof buf, "Fase %d concluida!   Pontos: %d", g.levelIndex + 1, g.score);
+        dim_screen(w, h);
+        draw_centered(w, h / 2 + 20, 0.2f, 1.0f, 1.0f, buf);
+        draw_centered(w, h / 2 - 12, 1.0f, 1.0f, 1.0f, "Enter para a proxima fase   |   M para o menu");
+    } else if (g.state == STATE_WIN) {
+        snprintf(buf, sizeof buf, "Voce venceu!   Pontos: %d", g.score);
+        dim_screen(w, h);
+        draw_centered(w, h / 2 + 20, 1.0f, 0.8f, 0.2f, buf);
+        draw_centered(w, h / 2 - 12, 1.0f, 1.0f, 1.0f, "Enter para voltar ao menu");
     }
+    end_2d();
+}
 
-    glPopMatrix();
-    glMatrixMode(GL_PROJECTION);
-    glPopMatrix();
-    glMatrixMode(GL_MODELVIEW);
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_LIGHTING);
+/* Menu de selecao de fase: lista as fases da tabela do progress.c. */
+static void draw_menu(void)
+{
+    char buf[96];
+    int i, w = glutGet(GLUT_WINDOW_WIDTH), h = glutGet(GLUT_WINDOW_HEIGHT);
+
+    begin_2d(w, h);
+    draw_centered(w, h - 140, 1.0f, 0.2f, 0.6f, "TOP-DOWN 3D");
+    draw_centered(w, h - 175, 0.8f, 0.8f, 1.0f, "Escolha a fase");
+    for (i = 0; i < level_count(); i++) {
+        int sel = (i == g.menuSel);
+        snprintf(buf, sizeof buf, "%s%d - %s", sel ? "> " : "  ", i + 1, level_name(i));
+        if (sel) draw_centered(w, h - 230 - i * 34, 0.2f, 1.0f, 1.0f, buf);
+        else     draw_centered(w, h - 230 - i * 34, 0.7f, 0.7f, 0.7f, buf);
+    }
+    draw_centered(w, 70, 0.6f, 0.6f, 0.6f, "W/S ou 1-9 escolhem   |   Enter comeca   |   Esc sai");
+    end_2d();
 }
 
 void render(void)
@@ -315,6 +419,7 @@ void render(void)
     GLfloat lightCol[] = { 1.0f, 0.4f, 0.8f, 1.0f };
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    if (g.state == STATE_MENU) { draw_menu(); return; }
     set_camera();
 
     glLightfv(GL_LIGHT0, GL_POSITION, lightPos);   /* depois do gluLookAt: fica no mundo */
@@ -323,6 +428,7 @@ void render(void)
     draw_floor();
     draw_walls();
     draw_doors();
+    draw_exit();
     draw_pickups();
     draw_enemies();
     draw_player();
