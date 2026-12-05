@@ -2,7 +2,7 @@
  * game.h - contratos compartilhados entre os dois blocos do projeto.
  *
  * Pedro A (Mundo e Visual): main.c, level.c, render.c
- * Pedro B (Gameplay e IA):  player.c, enemy_ai.c, collision.c
+ * Pedro B (Gameplay e IA):  player.c, weapon.c, enemy_ai.c, collision.c
  *
  * Convencoes:
  *  - O jogo acontece no plano do chao: Vec2.x = X do OpenGL, Vec2.y = Z do OpenGL.
@@ -24,7 +24,15 @@
 #define MAX_BULLETS   128
 #define MAX_PICKUPS   32
 #define MAX_DOORS     32
-#define MAX_PATH      256
+#define PATH_MAX_LEN      256
+
+/* ---------- Armas e golpes ---------- */
+#define STUN_TIME       2.5f   /* atordoamento (punho, arma arremessada e, depois, portas) */
+#define EXECUTE_TIME    1.0f   /* jogador travado enquanto executa um inimigo derrubado */
+#define BULLET_RADIUS   0.06f
+#define THROW_RADIUS    0.15f
+#define MELEE_HALF_LEN  0.25f  /* hitbox corpo a corpo: 0.5 na direcao da mira... */
+#define MELEE_HALF_WID  0.30f  /* ...por 0.6 de lado (o corpo mede 0.7) */
 
 /* ---------- Basico ---------- */
 typedef struct { float x, y; } Vec2;
@@ -47,7 +55,12 @@ typedef struct {
 } Level;
 
 /* ---------- Armas e entidades ---------- */
+/* WEAPON_NONE = punho: corpo a corpo que atordoa em vez de matar. */
 typedef enum { WEAPON_NONE, WEAPON_BAT, WEAPON_PISTOL, WEAPON_SHOTGUN } WeaponType;
+
+/* Acao que trava a entidade por um tempo. O render usa o progresso
+ * (1 - actionTimer / actionDuration) para animar; a logica nao depende do desenho. */
+typedef enum { ACTION_NONE, ACTION_EXECUTE } ActionType;
 
 typedef enum {
     AI_PATROL,    /* vai e volta entre start e goal */
@@ -59,14 +72,21 @@ typedef enum {
 
 typedef struct {
     Vec2       pos, vel;
-    float      angle;          /* para onde esta virado */
+    float      angle;          /* direcao do corpo (mira / para onde olha) */
+    float      legsAngle;      /* direcao das pernas (segue o movimento) */
+    float      walkPhase;      /* fase da animacao das pernas; avanca com a velocidade */
     float      radius;         /* circulo do corpo (colisao) */
     int        alive;
     WeaponType weapon;
     int        ammo;
     float      cooldown;       /* tempo ate poder atacar de novo */
 
-    /* usado so pelos inimigos */
+    ActionType action;         /* ACTION_NONE = livre para agir */
+    float      actionTimer;    /* tempo restante da acao */
+    float      actionDuration; /* duracao total (para calcular o progresso da animacao) */
+    int        actionTarget;   /* indice do inimigo alvo (execucao) */
+
+    /* usado so pelos inimigos (state e stateTimer tambem marcam o jogador atordoado) */
     AIState    state;
     float      stateTimer;
     float      visionRadius;   /* circulo de visao (360 graus), exige line_of_sight */
@@ -75,15 +95,32 @@ typedef struct {
     Vec2       lastSeen;       /* ultima posicao conhecida do jogador */
     Vec2       start, goal;    /* rota de patrulha (ida e volta) */
     int        goingToGoal;    /* 1 = indo para goal, 0 = voltando para start */
-    Vec2       path[MAX_PATH]; /* caminho da BFS, celula a celula */
+    Vec2       path[PATH_MAX_LEN]; /* caminho da BFS, celula a celula */
     int        pathLen, pathIndex;
     float      repathTimer;    /* intervalo para recalcular a BFS */
 } Entity;
 
+/* Todo golpe e um "Bullet": a bala da arma de fogo, a hitbox do corpo a corpo e a
+ * arma arremessada. Os tres acertam so o lado oposto e somem no primeiro acerto. */
+typedef enum {
+    SHOT_BULLET,   /* anda pela reta ate a parede */
+    SHOT_MELEE,    /* retangulo parado na frente da entidade por pouco tempo */
+    SHOT_THROWN    /* arma arremessada: anda pela reta e vira Pickup onde cair */
+} ShotKind;
+
+typedef enum { EFFECT_KILL, EFFECT_STUN } ShotEffect;
+
 typedef struct {
-    Vec2 pos, vel;
-    int  alive;
-    int  fromPlayer;           /* 1 = tiro do jogador, 0 = de inimigo */
+    Vec2       pos, vel;
+    int        alive;
+    int        fromPlayer;     /* 1 = tiro do jogador, 0 = de inimigo */
+    ShotKind   kind;
+    ShotEffect effect;
+    Vec2       origin, end;    /* a reta do disparo (ja cortada pela parede) */
+    float      angle;          /* direcao da reta / rotacao da hitbox */
+    float      timer;          /* vida restante da hitbox corpo a corpo */
+    WeaponType weapon;         /* arma arremessada */
+    int        ammo;           /* municao que ela leva */
 } Bullet;
 
 typedef struct {
@@ -138,9 +175,16 @@ void render(void);
 Vec2 screen_to_world(int mx, int my);   /* gluUnProject no plano do chao */
 
 /* ---------- player.c (B) ---------- */
-void player_update(float dt);
-void bullets_update(float dt);
-void bullet_spawn(Vec2 pos, float angle, int fromPlayer);
+void player_update(float dt);           /* movimento, mira, ataque, troca (botao direito), execucao (espaco) */
+
+/* ---------- weapon.c (B) ---------- */
+void bullets_update(float dt);          /* move balas e armas arremessadas, aplica acertos */
+void weapon_attack(Entity *who, Vec2 target, int fromPlayer);  /* atira ou bate com a arma atual */
+void weapon_throw(Entity *who, Vec2 target, int fromPlayer);   /* arremessa a arma atual (punho nao) */
+int  is_hittable(const Entity *e);      /* vivo e de pe: derrubado so morre por execucao */
+void entity_stun(Entity *e);
+void entity_kill(Entity *e);
+void stun_update(Entity *e, float dt);  /* conta o atordoamento; a IA chama em AI_STUNNED */
 
 /* ---------- enemy_ai.c (B) ---------- */
 void enemies_update(float dt);
@@ -152,5 +196,7 @@ int  find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen); /* B
 int  circle_vs_circle(Vec2 a, float ra, Vec2 b, float rb);
 void resolve_circle_level(Vec2 *pos, float r, const Level *lv);  /* empurra para fora das paredes */
 int  line_of_sight(const Level *lv, Vec2 a, Vec2 b);             /* 1 = nada no caminho */
+Vec2 raycast_level(const Level *lv, Vec2 a, Vec2 dir, float maxDist); /* ponto onde a reta bate na parede */
+int  rect_vs_circle(Vec2 center, float angle, float halfLen, float halfWid, Vec2 p, float r);
 
 #endif
