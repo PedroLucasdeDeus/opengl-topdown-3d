@@ -89,3 +89,48 @@ int line_of_sight(const Level *lv, Vec2 a, Vec2 b)
         }
     }
 }
+
+/* Reta do disparo: parte de a na direcao dir (unitaria) e para na primeira celula solida.
+ * Mesmo DDA do line_of_sight, mas como dir e unitaria, t ja e a distancia percorrida:
+ * o ponto de impacto e a + dir * t, exatamente na borda da celula atingida. */
+Vec2 raycast_level(const Level *lv, Vec2 a, Vec2 dir, float maxDist)
+{
+    int tx = (int)floorf(a.x), ty = (int)floorf(a.y);
+    int stepX = dir.x > 0 ? 1 : -1, stepY = dir.y > 0 ? 1 : -1;
+    float big = 1e30f;
+    float tDeltaX = dir.x != 0 ? fabsf(1.0f / dir.x) : big;
+    float tDeltaY = dir.y != 0 ? fabsf(1.0f / dir.y) : big;
+    float tMaxX = dir.x != 0 ? ((dir.x > 0 ? tx + 1.0f - a.x : a.x - tx) * tDeltaX) : big;
+    float tMaxY = dir.y != 0 ? ((dir.y > 0 ? ty + 1.0f - a.y : a.y - ty) * tDeltaY) : big;
+    float t = maxDist;
+    Vec2 hit;
+
+    if (level_is_solid(lv, tx, ty)) return a;   /* ja comeca dentro da parede */
+
+    for (;;) {
+        float tNext;
+        if (tMaxX < tMaxY) { tNext = tMaxX; tx += stepX; tMaxX += tDeltaX; }
+        else               { tNext = tMaxY; ty += stepY; tMaxY += tDeltaY; }
+        if (tNext >= maxDist) break;
+        if (level_is_solid(lv, tx, ty)) { t = tNext; break; }
+    }
+    hit.x = a.x + dir.x * t;
+    hit.y = a.y + dir.y * t;
+    return hit;
+}
+
+/* Retangulo girado x circulo (hitbox corpo a corpo x corpo da entidade).
+ * Leva o centro do circulo para o sistema do retangulo (desfaz a rotacao): eixo "l" na
+ * direcao da mira, eixo "w" de lado. Ai o retangulo fica alinhado aos eixos e vale a mesma
+ * ideia do push_out_of_tile: ponto mais proximo dentro do retangulo (clamp) e distancia. */
+int rect_vs_circle(Vec2 center, float angle, float halfLen, float halfWid, Vec2 p, float r)
+{
+    float dx = p.x - center.x, dy = p.y - center.y;
+    float c = cosf(angle), s = sinf(angle);
+    float l =  dx * c + dy * s;
+    float w = -dx * s + dy * c;
+    float cl = l < -halfLen ? -halfLen : (l > halfLen ? halfLen : l);
+    float cw = w < -halfWid ? -halfWid : (w > halfWid ? halfWid : w);
+    float ex = l - cl, ey = w - cw;
+    return ex * ex + ey * ey < r * r;
+}

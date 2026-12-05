@@ -19,6 +19,8 @@ run: $(TARGET)
 test:
 	$(CC) $(CFLAGS) -o tests/test_collision.exe tests/test_collision.c src/collision.c src/level.c -lm
 	./tests/test_collision.exe
+	$(CC) $(CFLAGS) -o tests/test_weapon.exe tests/test_weapon.c src/weapon.c src/player.c src/collision.c src/level.c -lm
+	./tests/test_weapon.exe
 
 clean:
 	rm -f src/*.o $(TARGET)

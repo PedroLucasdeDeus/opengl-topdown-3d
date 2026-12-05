@@ -1,0 +1,120 @@
+/* player.c - controle do jogador (bloco do Pedro B).
+ *
+ *  WASD          anda (colisao com as paredes)
+ *  mouse         mira
+ *  botao esq.    ataca com a arma atual (segurar repete, respeitando o cooldown)
+ *  botao dir.    troca de arma: arremessa a atual na direcao do mouse e, se estiver em
+ *                cima de uma arma no chao, pega ela
+ *  espaco        executa o inimigo derrubado embaixo do jogador (trava o jogador por
+ *                EXECUTE_TIME; so a execucao mata um inimigo derrubado)
+ */
+#include <math.h>
+#include "game.h"
+
+#define PLAYER_SPEED   4.0f
+#define PICKUP_RADIUS  0.5f   /* distancia para pegar uma arma do chao */
+
+/* Botoes de "um toque": age so no quadro em que o botao desce, nao enquanto segura. */
+static int prevRight = 0, prevSpace = 0;
+
+static Pickup *pickup_under_player(void)
+{
+    int i;
+    for (i = 0; i < g.pickupCount; i++) {
+        Pickup *p = &g.pickups[i];
+        if (p->alive && circle_vs_circle(g.player.pos, PICKUP_RADIUS, p->pos, 0.0f))
+            return p;
+    }
+    return NULL;
+}
+
+/* Arremessa a arma atual (se houver) e pega a do chao (se houver). */
+static void swap_weapon(void)
+{
+    Entity *pl = &g.player;
+    Pickup *pk = pickup_under_player();   /* procura antes: a arma arremessada cai depois */
+
+    weapon_throw(pl, g.input.mouseWorld, 1);
+    if (pk) {
+        pl->weapon = pk->weapon;
+        pl->ammo = pk->ammo;
+        pk->alive = 0;
+    }
+}
+
+/* Comeca a execucao de um inimigo derrubado que esteja embaixo do jogador. */
+static void try_execute(void)
+{
+    int i;
+    Entity *pl = &g.player;
+    for (i = 0; i < g.enemyCount; i++) {
+        Entity *e = &g.enemies[i];
+        if (e->alive && e->state == AI_STUNNED &&
+            circle_vs_circle(pl->pos, pl->radius, e->pos, e->radius)) {
+            pl->action = ACTION_EXECUTE;
+            pl->actionDuration = pl->actionTimer = EXECUTE_TIME;
+            pl->actionTarget = i;
+            return;
+        }
+    }
+}
+
+/* Avanca a acao em andamento. Retorna 1 enquanto o jogador estiver travado. */
+static int update_action(float dt)
+{
+    Entity *pl = &g.player;
+    if (pl->action == ACTION_NONE) return 0;
+
+    if (pl->action == ACTION_EXECUTE) {
+        Entity *t = &g.enemies[pl->actionTarget];
+        t->stateTimer = STUN_TIME;            /* o alvo nao levanta durante a execucao */
+        pl->actionTimer -= dt;
+        if (pl->actionTimer <= 0) {
+            entity_kill(t);
+            pl->action = ACTION_NONE;
+        }
+    }
+    return pl->action != ACTION_NONE;
+}
+
+static void move(float dt)
+{
+    Entity *pl = &g.player;
+    Vec2 d = { 0, 0 };
+    float len;
+
+    if (g.input.keys['w']) d.y -= 1;
+    if (g.input.keys['s']) d.y += 1;
+    if (g.input.keys['a']) d.x -= 1;
+    if (g.input.keys['d']) d.x += 1;
+    len = sqrtf(d.x * d.x + d.y * d.y);
+    if (len > 0) {
+        pl->pos.x += d.x / len * PLAYER_SPEED * dt;
+        pl->pos.y += d.y / len * PLAYER_SPEED * dt;
+        pl->legsAngle = atan2f(d.y, d.x);
+        pl->walkPhase += PLAYER_SPEED * dt;
+    }
+    resolve_circle_level(&pl->pos, pl->radius, &g.level);
+}
+
+void player_update(float dt)
+{
+    Entity *pl = &g.player;
+    int rightPressed = g.input.mouseRight && !prevRight;
+    int spacePressed = g.input.keys[' '] && !prevSpace;
+    prevRight = g.input.mouseRight;
+    prevSpace = g.input.keys[' '];
+
+    if (!pl->alive) return;
+    if (pl->cooldown > 0) pl->cooldown -= dt;
+
+    if (pl->state == AI_STUNNED) { stun_update(pl, dt); return; }
+    if (update_action(dt)) return;           /* travado: nao anda, nao mira, nao ataca */
+
+    move(dt);
+    pl->angle = atan2f(g.input.mouseWorld.y - pl->pos.y, g.input.mouseWorld.x - pl->pos.x);
+
+    if (g.input.mouseLeft) weapon_attack(pl, g.input.mouseWorld, 1);
+    if (rightPressed)      swap_weapon();
+    if (spacePressed)      try_execute();
+}

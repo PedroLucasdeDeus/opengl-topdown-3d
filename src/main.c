@@ -24,7 +24,8 @@ void game_start_level(int index)
         g.state = STATE_MENU;
         return;
     }
-    memset(&g.player, 0, sizeof g.player);
+    memset(&g.player, 0, sizeof g.player);   /* comeca desarmado (WEAPON_NONE = punho) */
+    memset(g.bullets, 0, sizeof g.bullets);
     g.player.pos = g.level.playerSpawn;
     g.player.radius = 0.35f;
     g.player.alive = 1;
@@ -75,6 +76,7 @@ static void on_key_down(unsigned char key, int x, int y)
     if (key == 27) glutLeaveMainLoop();   /* ESC */
     if (key >= 'A' && key <= 'Z') key = (unsigned char)(key + 32);  /* WASD com Caps Lock */
     g.input.keys[key] = 1;
+    if (key == 'r' && g.state == STATE_DEAD) game_start_level(g.levelIndex);  /* reinicia */
 }
 
 static void on_key_up(unsigned char key, int x, int y)
