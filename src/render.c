@@ -90,16 +90,27 @@ static void draw_walls(void)
                 draw_box(x + 0.5f, z + 0.5f, 1.0f, 1.6f, 1.0f);
 }
 
+/* Folha da porta girando em torno da dobradica (uma ponta da celula), ate 90 graus para
+ * o lado 'side'. glRotatef em Y leva +x para (cos, 0, -sen): por isso o sinal muda
+ * entre a porta horizontal (folha ao longo de x) e a vertical (folha ao longo de z). */
 static void draw_doors(void)
 {
     int i;
     glColor3f(0.0f, 0.85f, 0.95f);
     for (i = 0; i < g.level.doorCount; i++) {
         const Door *d = &g.level.doors[i];
-        float cx = d->tx + 0.5f, cz = d->ty + 0.5f;
-        if (d->open >= 0.5f) continue;     /* porta aberta: so um vao (animacao vem depois) */
-        if (d->horizontal) draw_box(cx, cz, 1.0f, 1.2f, 0.2f);
-        else               draw_box(cx, cz, 0.2f, 1.2f, 1.0f);
+        float swing = d->open * 90.0f * (d->side ? d->side : 1);
+        glPushMatrix();
+        if (d->horizontal) {
+            glTranslatef((float)d->tx, 0.0f, d->ty + 0.5f);   /* dobradica na ponta esquerda */
+            glRotatef(-swing, 0, 1, 0);
+            draw_box(0.5f, 0.0f, 1.0f, 1.2f, 0.12f);
+        } else {
+            glTranslatef(d->tx + 0.5f, 0.0f, (float)d->ty);   /* dobradica na ponta de cima */
+            glRotatef(swing, 0, 1, 0);
+            draw_box(0.0f, 0.5f, 0.12f, 1.2f, 1.0f);
+        }
+        glPopMatrix();
     }
 }
 
@@ -204,7 +215,7 @@ static void draw_shots(void)
             glPushMatrix();
             glTranslatef(b->pos.x, 0.5f, b->pos.y);
             glRotatef(-b->angle * 57.29578f, 0, 1, 0);
-            glScalef(MELEE_HALF_LEN * 2, 0.4f, MELEE_HALF_WID * 2);
+            glScalef(b->halfLen * 2, 0.4f, MELEE_HALF_WID * 2);
             if (b->effect == EFFECT_STUN) glColor3f(0.4f, 0.8f, 1.0f);
             else                          side_color(b, 1.0f);
             glutSolidCube(1.0);

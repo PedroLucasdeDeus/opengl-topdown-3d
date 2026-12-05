@@ -23,6 +23,8 @@ test:
 	./tests/test_weapon.exe
 	$(CC) $(CFLAGS) -o tests/test_ai.exe tests/test_ai.c src/enemy_ai.c src/weapon.c src/collision.c src/level.c -lm
 	./tests/test_ai.exe
+	$(CC) $(CFLAGS) -o tests/test_door.exe tests/test_door.c src/door.c src/enemy_ai.c src/weapon.c src/player.c src/collision.c src/level.c -lm
+	./tests/test_door.exe
 
 clean:
 	rm -f src/*.o $(TARGET)

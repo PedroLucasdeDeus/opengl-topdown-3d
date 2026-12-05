@@ -2,8 +2,9 @@
  *
  * Maquina de estados finitos (AIState):
  *   PATROL   vai e volta entre start e goal (sem goal, fica de guarda)
- *   CHASE    foi alertado: anda ate a ultima posicao em que viu o jogador
- *   ATTACK   atira (arma de fogo) ou bate (corpo a corpo)
+ *   CHASE    foi alertado: anda ate a ultima posicao em que viu o jogador. O corpo a
+ *            corpo golpeia daqui mesmo, no instante em que o golpe acertaria
+ *   ATTACK   so o atirador: para, espera o tempo de reacao e atira
  *   STUNNED  derrubado; ao levantar, ja sabe onde o jogador esta (CHASE)
  *   DEAD     morto
  *
@@ -15,12 +16,11 @@
 #include <string.h>
 #include "game.h"
 
-#define PATROL_SPEED   2.0f
-#define CHASE_SPEED    3.4f
+#define PATROL_SPEED   2.4f
+#define CHASE_SPEED    3.8f
 #define LOST_TIME      3.0f    /* persegue por tanto tempo depois de perder o jogador de vista */
 #define REACT_TIME     0.35f   /* tempo de reacao antes do primeiro golpe/tiro */
 #define RANGED_RANGE   5.5f    /* distancia para parar e atirar */
-#define MELEE_RANGE    1.0f    /* distancia para bater */
 #define ATTACK_SLACK   1.0f    /* folga para sair de ATTACK (evita ficar trocando de estado) */
 #define REPATH_TIME    0.5f    /* intervalo para recalcular o caminho */
 #define ARRIVE_DIST    0.2f    /* a que distancia do alvo conta como "chegou" */
@@ -34,10 +34,19 @@ static float dist(Vec2 a, Vec2 b)
 
 /* ---------- busca em largura (BFS) ---------- */
 
+/* Celula por onde o inimigo pode andar: dentro do mapa e nao e parede. Porta conta como
+ * caminho mesmo fechada, porque o inimigo a empurra ao encostar (door.c). A visao e o
+ * atalho continuam usando line_of_sight, que e barrada pela porta fechada. */
+static int walkable(const Level *lv, int tx, int ty)
+{
+    if (tx < 0 || ty < 0 || tx >= lv->w || ty >= lv->h) return 0;
+    return lv->tiles[ty][tx] != TILE_WALL;
+}
+
 /* Menor caminho entre duas celulas andando nas 4 direcoes. Devolve quantos pontos escreveu
  * em out: o centro de cada celula do caminho (sem a celula de partida) e, no ultimo, o
- * ponto 'to' exato. Devolve 0 se nao ha caminho (inclusive por porta fechada) ou se ele
- * nao cabe em maxLen. */
+ * ponto 'to' exato. Devolve 0 se nao ha caminho ou se ele nao cabe em maxLen.
+ * Portas contam como caminho (ver walkable). */
 int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
 {
     static int parent[LEVEL_MAX_W * LEVEL_MAX_H];
@@ -49,7 +58,7 @@ int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
     int tx = (int)floorf(to.x),   ty = (int)floorf(to.y);
     int head = 0, tail = 0, i, n, cur;
 
-    if (level_is_solid(lv, sx, sy) || level_is_solid(lv, tx, ty)) return 0;
+    if (!walkable(lv, sx, sy) || !walkable(lv, tx, ty)) return 0;
     if (sx == tx && sy == ty) {
         if (maxLen < 1) return 0;
         out[0] = to;
@@ -64,7 +73,7 @@ int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
         int c = queue[head++], cx = c % w, cy = c / w;
         for (i = 0; i < 4; i++) {
             int nx = cx + DX[i], ny = cy + DY[i];
-            if (level_is_solid(lv, nx, ny) || parent[ny * w + nx] >= 0) continue;
+            if (!walkable(lv, nx, ny) || parent[ny * w + nx] >= 0) continue;
             parent[ny * w + nx] = c;
             queue[tail++] = ny * w + nx;
         }
@@ -175,9 +184,10 @@ static int is_ranged(const Entity *e)
     return e->weapon == WEAPON_PISTOL || e->weapon == WEAPON_SHOTGUN;
 }
 
+/* So o atirador usa: o corpo a corpo decide pelo melee_would_hit. */
 static int in_attack_range(const Entity *e, float d)
 {
-    return d <= (is_ranged(e) ? RANGED_RANGE : MELEE_RANGE);
+    return is_ranged(e) && d <= RANGED_RANGE;
 }
 
 static void enemy_update(Entity *e, float dt)
@@ -199,6 +209,14 @@ static void enemy_update(Entity *e, float dt)
     sees = g.player.alive && can_see(e, g.player.pos);
     d = dist(e->pos, g.player.pos);
 
+    /* corpo a corpo: golpeia no instante em que o golpe acertaria (mesma hitbox do
+     * weapon_attack), sem tempo de reacao e sem parar de perseguir */
+    if (!is_ranged(e) && sees && e->cooldown <= 0 &&
+        melee_would_hit(e, g.player.pos, &g.player)) {
+        weapon_attack(e, g.player.pos, 0);
+        if (e->state == AI_PATROL) alert(e, g.player.pos);
+    }
+
     switch (e->state) {
     case AI_PATROL:
         if (sees) { alert(e, g.player.pos); break; }
@@ -216,7 +234,7 @@ static void enemy_update(Entity *e, float dt)
         if (sees) {
             e->lastSeen = g.player.pos;
             e->lostTimer = LOST_TIME;
-            if (in_attack_range(e, d)) {
+            if (in_attack_range(e, d)) {      /* so o atirador para para atacar */
                 e->state = AI_ATTACK;
                 e->stateTimer = REACT_TIME;
                 break;
@@ -237,6 +255,7 @@ static void enemy_update(Entity *e, float dt)
         if (!sees) { e->state = AI_CHASE; e->lostTimer = LOST_TIME; break; }
         e->lastSeen = g.player.pos;
         e->lostTimer = LOST_TIME;
+        /* sem municao virou punho (corpo a corpo), ou o jogador se afastou: volta a perseguir */
         if (!in_attack_range(e, d - ATTACK_SLACK)) { e->state = AI_CHASE; break; }
         e->angle = atan2f(g.player.pos.y - e->pos.y, g.player.pos.x - e->pos.x);
         e->stateTimer -= dt;

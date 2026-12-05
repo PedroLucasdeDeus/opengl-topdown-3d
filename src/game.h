@@ -2,7 +2,7 @@
  * game.h - contratos compartilhados entre os dois blocos do projeto.
  *
  * Pedro A (Mundo e Visual): main.c, level.c, render.c
- * Pedro B (Gameplay e IA):  player.c, weapon.c, enemy_ai.c, collision.c
+ * Pedro B (Gameplay e IA):  player.c, weapon.c, door.c, enemy_ai.c, collision.c
  *
  * Convencoes:
  *  - O jogo acontece no plano do chao: Vec2.x = X do OpenGL, Vec2.y = Z do OpenGL.
@@ -31,8 +31,17 @@
 #define EXECUTE_TIME    1.0f   /* jogador travado enquanto executa um inimigo derrubado */
 #define BULLET_RADIUS   0.06f
 #define THROW_RADIUS    0.15f
-#define MELEE_HALF_LEN  0.25f  /* hitbox corpo a corpo: 0.5 na direcao da mira... */
-#define MELEE_HALF_WID  0.30f  /* ...por 0.6 de lado (o corpo mede 0.7) */
+/* Hitbox corpo a corpo: retangulo colado na frente do corpo. Meio comprimento (na
+ * direcao do golpe) depende de quem bate; a largura e a mesma. Alcance de frente
+ * (centro a centro) = raio + 2 * meio comprimento + raio da vitima:
+ * jogador 0.35 + 0.70 + 0.35 = 1.40; inimigo 0.35 + 0.36 + 0.35 = 1.06. */
+#define PLAYER_MELEE_HALF_LEN 0.35f
+#define ENEMY_MELEE_HALF_LEN  0.18f
+#define MELEE_HALF_WID        0.30f  /* 0.6 de lado (o corpo mede 0.7) */
+
+/* ---------- Portas vaivem ---------- */
+#define DOOR_OPEN_SPEED  8.0f  /* open vai de 0 a 1 (e volta) em ~0.12 s */
+#define DOOR_CLOSE_DELAY 1.5f  /* tempo aberta, com a passagem livre, antes de fechar */
 
 /* ---------- Basico ---------- */
 typedef struct { float x, y; } Vec2;
@@ -42,8 +51,11 @@ typedef enum { TILE_FLOOR, TILE_WALL, TILE_DOOR } TileType;
 
 typedef struct {
     int   tx, ty;        /* celula da porta */
-    float open;          /* 0 = fechada, 1 = aberta */
-    int   horizontal;    /* orientacao, para desenhar e colidir */
+    float open;          /* 0 = fechada, 1 = aberta; a partir de 0.5 vira passagem */
+    int   horizontal;    /* 1 = paredes a esquerda e a direita (atravessa-se em y) */
+    int   side;          /* +1/-1: lado para onde a folha gira (oposto a quem empurrou) */
+    float closeTimer;    /* > 0: aberta ou abrindo; conta so com a passagem livre */
+    int   byPlayer;      /* 1 = empurrada pelo jogador (so ai atordoa) */
 } Door;
 
 typedef struct {
@@ -119,6 +131,9 @@ typedef struct {
     Vec2       origin, end;    /* a reta do disparo (ja cortada pela parede) */
     float      angle;          /* direcao da reta / rotacao da hitbox */
     float      timer;          /* vida restante da hitbox corpo a corpo */
+    float      halfLen;        /* meio comprimento da hitbox (jogador e inimigo diferem) */
+    int        owner;          /* quem golpeou: -1 = jogador, >= 0 = indice do inimigo,
+                                  -2 = ninguem; a hitbox acompanha o dono enquanto existe */
     WeaponType weapon;         /* arma arremessada */
     int        ammo;           /* municao que ela leva */
 } Bullet;
@@ -177,10 +192,14 @@ Vec2 screen_to_world(int mx, int my);   /* gluUnProject no plano do chao */
 /* ---------- player.c (B) ---------- */
 void player_update(float dt);           /* movimento, mira, ataque, troca (botao direito), execucao (espaco) */
 
+/* ---------- door.c (B) ---------- */
+void doors_update(float dt);            /* empurrar abre, o giro atordoa, fecha sozinha */
+
 /* ---------- weapon.c (B) ---------- */
 void bullets_update(float dt);          /* move balas e armas arremessadas, aplica acertos */
 void weapon_attack(Entity *who, Vec2 target, int fromPlayer);  /* atira ou bate com a arma atual */
 void weapon_throw(Entity *who, Vec2 target, int fromPlayer);   /* arremessa a arma atual (punho nao) */
+int  melee_would_hit(const Entity *who, Vec2 target, const Entity *victim); /* golpe agora acertaria? */
 int  is_hittable(const Entity *e);      /* vivo e de pe: derrubado so morre por execucao */
 void entity_stun(Entity *e);
 void entity_kill(Entity *e);

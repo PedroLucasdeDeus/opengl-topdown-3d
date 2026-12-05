@@ -51,15 +51,18 @@ int main(void)
     CHECK(close_to(path[n - 1].x, 5.5f, 0.001f) && close_to(path[n - 1].y, 4.5f, 0.001f));
     ok = 1;
     for (i = 0; i < n; i++)
-        if (level_is_solid(&g.level, (int)floorf(path[i].x), (int)floorf(path[i].y))) ok = 0;
-    CHECK(ok);
+        if (g.level.tiles[(int)floorf(path[i].y)][(int)floorf(path[i].x)] == TILE_WALL) ok = 0;
+    CHECK(ok);                                       /* o caminho nunca passa por parede */
 
     CHECK(find_path(&g.level, pt(1.5f, 1.5f), pt(1.5f, 1.5f), path, PATH_MAX_LEN) == 1);     /* mesma celula */
     CHECK(find_path(&g.level, pt(1.5f, 1.5f), pt(0.5f, 0.5f), path, PATH_MAX_LEN) == 0);     /* destino em parede */
-    CHECK(find_path(&g.level, pt(1.5f, 1.5f), pt(9.5f, 1.5f), path, PATH_MAX_LEN) == 0);     /* portas fechadas */
-    g.level.doors[0].open = 1.0f;                                                           /* porta (7,3) */
+    /* porta conta como caminho, mesmo fechada: o inimigo a empurra ao encostar (door.c) */
     n = find_path(&g.level, pt(1.5f, 1.5f), pt(9.5f, 1.5f), path, PATH_MAX_LEN);
     CHECK(n > 0 && close_to(path[n - 1].x, 9.5f, 0.001f));
+    ok = 0;
+    for (i = 0; i < n; i++)
+        if ((int)floorf(path[i].x) == 7 && (int)floorf(path[i].y) == 3) ok = 1;
+    CHECK(ok);                                       /* passa pela porta (7,3) */
     CHECK(find_path(&g.level, pt(1.5f, 1.5f), pt(9.5f, 1.5f), path, 5) == 0);                /* nao cabe em maxLen */
 
     /* ---------- visao ---------- */
@@ -82,7 +85,7 @@ int main(void)
     /* ---------- patrulha: ida e volta ---------- */
     reset();
     A = &g.enemies[0];
-    run(4.0f);                                       /* 6 unidades a 2.0/s: chegou em ~3 s e ja voltou o alvo */
+    run(2.8f);                                       /* 6 unidades a 2.4/s: chegou em ~2.5 s e ja voltou o alvo */
     CHECK(A->state == AI_PATROL && A->goingToGoal == 0);
     CHECK(A->pos.x > 15.0f);
     run(3.0f);
@@ -109,10 +112,34 @@ int main(void)
     run(1.5f);
     CHECK(!g.player.alive);
 
+    /* ---------- corpo a corpo golpeia no instante em que acertaria, sem tempo de reacao ---------- */
+    reset();
+    g.player.pos = pt(4.5f, 7.5f);                   /* B (taco) em (3.5, 7.5): 1.0 de distancia */
+    run(1.0f / 30 * 2);                              /* dois quadros: bem menos que os 0.35 s de reacao */
+    CHECK(!g.player.alive);
+
+    /* ---------- melee_would_hit: mesma hitbox do golpe ---------- */
+    reset();
+    {
+        Entity who, victim;
+        memset(&who, 0, sizeof who);
+        memset(&victim, 0, sizeof victim);
+        who.pos = pt(3.5f, 1.5f);    who.radius = 0.35f;    who.alive = 1;
+        victim.radius = 0.35f;       victim.alive = 1;
+        victim.pos = pt(4.5f, 1.5f);
+        CHECK(melee_would_hit(&who, victim.pos, &victim));     /* alcance de inimigo ~1.06 */
+        victim.pos = pt(4.65f, 1.5f);
+        CHECK(!melee_would_hit(&who, victim.pos, &victim));    /* longe demais */
+        victim.pos = pt(4.5f, 1.5f);
+        entity_stun(&victim);
+        CHECK(!melee_would_hit(&who, victim.pos, &victim));    /* derrubado nao e alvo */
+    }
+
     /* ---------- perde o jogador: persegue por ~3 s e volta a patrulhar ---------- */
     reset();
     A = &g.enemies[0];
-    make_noise(pt(6.5f, 2.5f));                      /* alerta A; sem caminho ate la (portas fechadas) */
+    make_noise(pt(6.5f, 2.5f));                      /* alerta A; sem door.c neste teste, a porta (7,3)
+                                                        nao abre e A fica parado nela */
     run(1.0f);
     CHECK(A->state == AI_CHASE);
     run(2.5f);
