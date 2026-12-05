@@ -5,7 +5,9 @@
  *   CHASE    foi alertado: anda ate a ultima posicao em que viu o jogador. O corpo a
  *            corpo golpeia daqui mesmo, no instante em que o golpe acertaria
  *   ATTACK   so o atirador: para, espera o tempo de reacao e atira
- *   STUNNED  derrubado; ao levantar, ja sabe onde o jogador esta (CHASE)
+ *   STUNNED  derrubado: a arma cai no chao (weapon.c)
+ *   UNARMED  sem arma (levantou, ou a municao acabou): vai pela BFS ate a arma no chao
+ *            mais proxima e pega; sem nenhuma alcancavel, fica parado. Nunca usa punho
  *   DEAD     morto
  *
  * Cada inimigo tem tres circulos: corpo (colisao), visao 360 graus (precisa de linha
@@ -179,9 +181,63 @@ static int move_toward(Entity *e, Vec2 target, float speed, float dt)
 
 /* ---------- estados ---------- */
 
-static int is_ranged(const Entity *e)
+static int is_ranged(const Entity *e) { return weapon_is_ranged(e->weapon); }
+
+/* ---------- sem arma: buscar a mais proxima ---------- */
+
+static void set_unarmed(Entity *e)
 {
-    return e->weapon == WEAPON_PISTOL || e->weapon == WEAPON_SHOTGUN;
+    e->state = AI_UNARMED;
+    e->targetPickup = -1;
+    e->stateTimer = 0;        /* procura uma arma ja no proximo quadro */
+    e->pathLen = 0;
+    e->repathTimer = 0;
+}
+
+/* Arma de fogo vazia nao serve (o inimigo largaria de novo na hora). */
+static int usable(const Pickup *p)
+{
+    return p->alive && (!weapon_is_ranged(p->weapon) || p->ammo > 0);
+}
+
+/* Arma no chao com o menor caminho (BFS) ate o inimigo, nao a mais perto em linha reta:
+ * uma arma atras da parede pode estar perto, mas longe de andar. -1 = nenhuma alcancavel. */
+static int nearest_pickup(const Entity *e)
+{
+    static Vec2 tmp[PATH_MAX_LEN];
+    int i, best = -1, bestLen = 0;
+    for (i = 0; i < g.pickupCount; i++) {
+        int n;
+        if (!usable(&g.pickups[i])) continue;
+        n = find_path(&g.level, e->pos, g.pickups[i].pos, tmp, PATH_MAX_LEN);
+        if (n > 0 && (best < 0 || n < bestLen)) { best = i; bestLen = n; }
+    }
+    return best;
+}
+
+static void unarmed_update(Entity *e, float dt)
+{
+    Pickup *p;
+
+    /* reavalia de tempos em tempos (outro pode ter pegado a arma, ou uma nova caiu) */
+    e->stateTimer -= dt;
+    if (e->stateTimer <= 0) {
+        e->targetPickup = nearest_pickup(e);
+        e->stateTimer = REPATH_TIME;
+    }
+    if (e->targetPickup < 0) return;                       /* nenhuma arma: fica parado */
+
+    p = &g.pickups[e->targetPickup];
+    if (!usable(p)) { e->targetPickup = -1; e->stateTimer = 0; return; }   /* sumiu: procura outra */
+
+    if (dist(e->pos, p->pos) <= PICKUP_RADIUS) {
+        e->weapon = p->weapon;
+        e->ammo = p->ammo;
+        p->alive = 0;
+        alert(e, g.player.pos);                            /* armado de novo: vai atras do jogador */
+    } else {
+        move_toward(e, p->pos, CHASE_SPEED, dt);
+    }
 }
 
 /* So o atirador usa: o corpo a corpo decide pelo melee_would_hit. */
@@ -200,18 +256,21 @@ static void enemy_update(Entity *e, float dt)
 
     if (e->state == AI_STUNNED) {
         stun_update(e, dt);
-        if (e->state != AI_STUNNED) alert(e, g.player.pos);   /* levantou: sabe onde voce esta */
+        if (e->state != AI_STUNNED) set_unarmed(e);   /* levantou sem a arma (caiu no chao) */
         return;
     }
 
-    if (is_ranged(e) && e->ammo <= 0) e->weapon = WEAPON_NONE;   /* acabou a municao: luta de punho */
+    /* acabou a municao: larga a arma vazia e vai procurar outra (nunca luta de punho) */
+    if (is_ranged(e) && e->ammo <= 0) drop_weapon(e);
+    if (e->weapon == WEAPON_NONE && e->state != AI_UNARMED) set_unarmed(e);
+    if (e->state == AI_UNARMED) { unarmed_update(e, dt); return; }   /* desarmado nao ataca */
 
     sees = g.player.alive && can_see(e, g.player.pos);
     d = dist(e->pos, g.player.pos);
 
     /* corpo a corpo: golpeia no instante em que o golpe acertaria (mesma hitbox do
      * weapon_attack), sem tempo de reacao e sem parar de perseguir */
-    if (!is_ranged(e) && sees && e->cooldown <= 0 &&
+    if (!is_ranged(e) && e->weapon != WEAPON_NONE && sees && e->cooldown <= 0 &&
         melee_would_hit(e, g.player.pos, &g.player)) {
         weapon_attack(e, g.player.pos, 0);
         if (e->state == AI_PATROL) alert(e, g.player.pos);

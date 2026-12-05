@@ -164,6 +164,70 @@ int main(void)
         CHECK(close_to(A->pos.x, before.x, 0.0001f) && A->state == AI_DEAD);
     }
 
+    /* ---------- desarmado: levanta e busca a arma de caminho mais curto ---------- */
+    reset();
+    A = &g.enemies[0];                               /* A em (11.5, 2.5) */
+    g.enemies[1].alive = g.enemies[2].alive = 0;     /* so A (sem largar armas) */
+    entity_stun(A);                                  /* a pistola cai no chao */
+    CHECK(A->weapon == WEAPON_NONE);
+    for (i = 0; i < g.pickupCount; i++) g.pickups[i].alive = 0;
+    g.pickupCount = 2;
+    /* P0: perto em linha reta (~4.1), mas atras da parede: caminho de ~9 celulas.
+     * P1: mais longe em linha reta (6), mas na mesma sala: caminho de 6 celulas. */
+    g.pickups[0].pos = pt(12.5f, 6.5f); g.pickups[0].weapon = WEAPON_SHOTGUN; g.pickups[0].ammo = 8;  g.pickups[0].alive = 1;
+    g.pickups[1].pos = pt(17.5f, 2.5f); g.pickups[1].weapon = WEAPON_RIFLE;   g.pickups[1].ammo = 30; g.pickups[1].alive = 1;
+    run(STUN_TIME + 0.1f);
+    CHECK(A->state == AI_UNARMED);
+    run(2.5f);                                       /* 6 celulas a 3.8/s */
+    CHECK(A->weapon == WEAPON_RIFLE && A->ammo == 30 && !g.pickups[1].alive);
+    CHECK(A->state != AI_UNARMED);                   /* armado: voltou a perseguir */
+
+    /* ---------- desarmado sem arma alcancavel: fica parado ---------- */
+    reset();
+    A = &g.enemies[0];
+    g.enemies[1].alive = g.enemies[2].alive = 0;
+    entity_stun(A);
+    for (i = 0; i < g.pickupCount; i++) g.pickups[i].alive = 0;
+    run(STUN_TIME + 0.1f);
+    {
+        Vec2 before = A->pos;
+        run(2.0f);
+        CHECK(A->state == AI_UNARMED && A->weapon == WEAPON_NONE);
+        CHECK(close_to(A->pos.x, before.x, 1e-4f) && close_to(A->pos.y, before.y, 1e-4f));
+    }
+
+    /* ---------- sem municao: larga a arma vazia e nao a pega de volta ---------- */
+    reset();
+    A = &g.enemies[0];
+    g.enemies[1].alive = g.enemies[2].alive = 0;
+    for (i = 0; i < g.pickupCount; i++) g.pickups[i].alive = 0;
+    A->ammo = 0;
+    run(1.0f / 30);
+    CHECK(A->weapon == WEAPON_NONE && A->state == AI_UNARMED);
+    ok = 0;
+    for (i = 0; i < g.pickupCount; i++)
+        if (g.pickups[i].alive && g.pickups[i].weapon == WEAPON_PISTOL && g.pickups[i].ammo == 0) ok = 1;
+    CHECK(ok);                                       /* pistola vazia no chao */
+    run(1.5f);
+    CHECK(A->weapon == WEAPON_NONE && A->state == AI_UNARMED);
+
+    /* ---------- desarmado nunca usa punho: nao ataca o jogador ao lado ---------- */
+    reset();
+    A = &g.enemies[0];
+    g.enemies[1].alive = g.enemies[2].alive = 0;
+    for (i = 0; i < g.pickupCount; i++) g.pickups[i].alive = 0;
+    entity_stun(A);
+    for (i = 0; i < g.pickupCount; i++) g.pickups[i].alive = 0;   /* a pistola que caiu tambem */
+    run(STUN_TIME + 0.1f);
+    g.player.pos = pt(A->pos.x + 0.8f, A->pos.y);
+    run(1.5f);
+    CHECK(g.player.alive && g.player.state != AI_STUNNED);
+    {
+        int shots = 0;
+        for (i = 0; i < MAX_BULLETS; i++) if (g.bullets[i].alive) shots++;
+        CHECK(shots == 0);
+    }
+
     if (failures == 0) printf("testes de IA passaram\n");
     return failures != 0;
 }
