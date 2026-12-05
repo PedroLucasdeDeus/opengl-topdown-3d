@@ -53,6 +53,31 @@ int main(void)
     Entity *e;
     int i, found;
 
+    /* alcance do jogador: o soco acerta a 1.35 (antes, com a hitbox de 0.5, erraria) */
+    reset();
+    e = &g.enemies[1];
+    e->pos.x = 1.5f + 1.35f; e->pos.y = 1.5f;
+    weapon_attack(&g.player, e->pos, 1);
+    run(0.05f);
+    CHECK(e->alive && e->state == AI_STUNNED);
+
+    /* a hitbox acompanha o jogador enquanto existe (nao fica para tras ao andar) */
+    reset();
+    weapon_attack(&g.player, g.input.mouseWorld, 1);   /* soco para a direita */
+    g.input.keys['d'] = 1;
+    run(0.1f);
+    g.input.keys['d'] = 0;
+    found = 0;
+    for (i = 0; i < MAX_BULLETS; i++) {
+        Bullet *b = &g.bullets[i];
+        if (b->alive && b->kind == SHOT_MELEE) {
+            found = 1;
+            CHECK(close_to(b->pos.x, g.player.pos.x + g.player.radius + PLAYER_MELEE_HALF_LEN, 0.01f));
+            CHECK(g.player.pos.x > 1.8f);                   /* o jogador andou de fato */
+        }
+    }
+    CHECK(found);
+
     /* punho atordoa, nao mata */
     reset();
     e = &g.enemies[0];

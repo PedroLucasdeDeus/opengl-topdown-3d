@@ -31,8 +31,13 @@
 #define EXECUTE_TIME    1.0f   /* jogador travado enquanto executa um inimigo derrubado */
 #define BULLET_RADIUS   0.06f
 #define THROW_RADIUS    0.15f
-#define MELEE_HALF_LEN  0.25f  /* hitbox corpo a corpo: 0.5 na direcao da mira... */
-#define MELEE_HALF_WID  0.30f  /* ...por 0.6 de lado (o corpo mede 0.7) */
+/* Hitbox corpo a corpo: retangulo colado na frente do corpo. Meio comprimento (na
+ * direcao do golpe) depende de quem bate; a largura e a mesma. Alcance de frente
+ * (centro a centro) = raio + 2 * meio comprimento + raio da vitima:
+ * jogador 0.35 + 0.70 + 0.35 = 1.40; inimigo 0.35 + 0.36 + 0.35 = 1.06. */
+#define PLAYER_MELEE_HALF_LEN 0.35f
+#define ENEMY_MELEE_HALF_LEN  0.18f
+#define MELEE_HALF_WID        0.30f  /* 0.6 de lado (o corpo mede 0.7) */
 
 /* ---------- Portas vaivem ---------- */
 #define DOOR_OPEN_SPEED  8.0f  /* open vai de 0 a 1 (e volta) em ~0.12 s */
@@ -126,6 +131,9 @@ typedef struct {
     Vec2       origin, end;    /* a reta do disparo (ja cortada pela parede) */
     float      angle;          /* direcao da reta / rotacao da hitbox */
     float      timer;          /* vida restante da hitbox corpo a corpo */
+    float      halfLen;        /* meio comprimento da hitbox (jogador e inimigo diferem) */
+    int        owner;          /* quem golpeou: -1 = jogador, >= 0 = indice do inimigo,
+                                  -2 = ninguem; a hitbox acompanha o dono enquanto existe */
     WeaponType weapon;         /* arma arremessada */
     int        ammo;           /* municao que ela leva */
 } Bullet;

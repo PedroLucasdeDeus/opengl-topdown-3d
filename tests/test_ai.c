@@ -114,7 +114,7 @@ int main(void)
 
     /* ---------- corpo a corpo golpeia no instante em que acertaria, sem tempo de reacao ---------- */
     reset();
-    g.player.pos = pt(4.6f, 7.5f);                   /* B (taco) em (3.5, 7.5): 1.1 de distancia */
+    g.player.pos = pt(4.5f, 7.5f);                   /* B (taco) em (3.5, 7.5): 1.0 de distancia */
     run(1.0f / 30 * 2);                              /* dois quadros: bem menos que os 0.35 s de reacao */
     CHECK(!g.player.alive);
 
@@ -126,11 +126,11 @@ int main(void)
         memset(&victim, 0, sizeof victim);
         who.pos = pt(3.5f, 1.5f);    who.radius = 0.35f;    who.alive = 1;
         victim.radius = 0.35f;       victim.alive = 1;
-        victim.pos = pt(4.6f, 1.5f);
-        CHECK(melee_would_hit(&who, victim.pos, &victim));     /* alcance ~1.2 */
-        victim.pos = pt(4.8f, 1.5f);
+        victim.pos = pt(4.5f, 1.5f);
+        CHECK(melee_would_hit(&who, victim.pos, &victim));     /* alcance de inimigo ~1.06 */
+        victim.pos = pt(4.65f, 1.5f);
         CHECK(!melee_would_hit(&who, victim.pos, &victim));    /* longe demais */
-        victim.pos = pt(4.6f, 1.5f);
+        victim.pos = pt(4.5f, 1.5f);
         entity_stun(&victim);
         CHECK(!melee_would_hit(&who, victim.pos, &victim));    /* derrubado nao e alvo */
     }

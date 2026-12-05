@@ -120,14 +120,21 @@ void stun_update(Entity *e, float dt)
 
 /* ---------- ataques ---------- */
 
+/* Meio comprimento da hitbox: o jogador alcanca mais longe que os inimigos. */
+static float melee_half_len(const Entity *who)
+{
+    return who == &g.player ? PLAYER_MELEE_HALF_LEN : ENEMY_MELEE_HALF_LEN;
+}
+
 /* Centro da hitbox corpo a corpo: colado na frente do corpo, na direcao dir. Se houver
  * parede antes, recua para a frente do retangulo encostar nela (nao bate atraves da parede).
- * Usado pelo golpe de verdade e pelo melee_would_hit: os dois nunca divergem. */
-static Vec2 melee_center(const Entity *who, Vec2 dir)
+ * Usado pelo golpe de verdade (a cada quadro, para acompanhar o dono) e pelo
+ * melee_would_hit: os dois nunca divergem. */
+static Vec2 melee_center(const Entity *who, Vec2 dir, float halfLen)
 {
-    float reach = who->radius + MELEE_HALF_LEN;
-    Vec2 wall = raycast_level(&g.level, who->pos, dir, reach + MELEE_HALF_LEN);
-    float room = dist(who->pos, wall) - MELEE_HALF_LEN;
+    float reach = who->radius + halfLen;
+    Vec2 wall = raycast_level(&g.level, who->pos, dir, reach + halfLen);
+    float room = dist(who->pos, wall) - halfLen;
     Vec2 c;
     if (room < reach) reach = room > 0 ? room : 0;
     c.x = who->pos.x + dir.x * reach;
@@ -138,9 +145,10 @@ static Vec2 melee_center(const Entity *who, Vec2 dir)
 int melee_would_hit(const Entity *who, Vec2 target, const Entity *victim)
 {
     Vec2 dir = aim_dir(who->pos, target, who->angle);
+    float hl = melee_half_len(who);
     return is_hittable(victim) &&
-           rect_vs_circle(melee_center(who, dir), atan2f(dir.y, dir.x),
-                          MELEE_HALF_LEN, MELEE_HALF_WID, victim->pos, victim->radius);
+           rect_vs_circle(melee_center(who, dir, hl), atan2f(dir.y, dir.x),
+                          hl, MELEE_HALF_WID, victim->pos, victim->radius);
 }
 
 void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
@@ -156,7 +164,11 @@ void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
         b = new_bullet(fromPlayer, SHOT_MELEE,
                        who->weapon == WEAPON_NONE ? EFFECT_STUN : EFFECT_KILL, who->pos, dir);
         if (!b) return;
-        b->pos = melee_center(who, dir);
+        b->halfLen = melee_half_len(who);
+        if (who == &g.player)                                         b->owner = -1;
+        else if (who >= g.enemies && who < g.enemies + g.enemyCount)  b->owner = (int)(who - g.enemies);
+        else                                                          b->owner = -2; /* nao acompanha */
+        b->pos = melee_center(who, dir, b->halfLen);
         b->end = b->pos;
         b->timer = MELEE_TIME;
     } else {
@@ -205,7 +217,7 @@ void weapon_throw(Entity *who, Vec2 target, int fromPlayer)
 static int touches(const Bullet *b, const Entity *e)
 {
     if (b->kind == SHOT_MELEE)
-        return rect_vs_circle(b->pos, b->angle, MELEE_HALF_LEN, MELEE_HALF_WID, e->pos, e->radius);
+        return rect_vs_circle(b->pos, b->angle, b->halfLen, MELEE_HALF_WID, e->pos, e->radius);
     return circle_vs_circle(b->pos, b->kind == SHOT_THROWN ? THROW_RADIUS : BULLET_RADIUS,
                             e->pos, e->radius);
 }
@@ -221,6 +233,14 @@ static Entity *find_target(const Bullet *b)
     } else if (is_hittable(&g.player) && touches(b, &g.player)) {
         return &g.player;
     }
+    return NULL;
+}
+
+/* Dono da hitbox corpo a corpo (NULL = nao acompanha ninguem). */
+static Entity *melee_owner(const Bullet *b)
+{
+    if (b->owner == -1) return &g.player;
+    if (b->owner >= 0 && b->owner < g.enemyCount) return &g.enemies[b->owner];
     return NULL;
 }
 
@@ -251,6 +271,14 @@ void bullets_update(float dt)
         if (!b->alive) continue;
 
         if (b->kind == SHOT_MELEE) {
+            /* acompanha o dono: recoloca na frente dele, com o angulo do momento do golpe */
+            Entity *o = melee_owner(b);
+            if (o) {
+                Vec2 dir = { cosf(b->angle), sinf(b->angle) };
+                if (!is_hittable(o)) { finish(b); continue; }   /* dono morreu ou caiu */
+                b->origin = o->pos;
+                b->pos = b->end = melee_center(o, dir, b->halfLen);
+            }
             if (try_hit(b)) continue;
             b->timer -= dt;
             if (b->timer <= 0) finish(b);

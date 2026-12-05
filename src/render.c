@@ -215,7 +215,7 @@ static void draw_shots(void)
             glPushMatrix();
             glTranslatef(b->pos.x, 0.5f, b->pos.y);
             glRotatef(-b->angle * 57.29578f, 0, 1, 0);
-            glScalef(MELEE_HALF_LEN * 2, 0.4f, MELEE_HALF_WID * 2);
+            glScalef(b->halfLen * 2, 0.4f, MELEE_HALF_WID * 2);
             if (b->effect == EFFECT_STUN) glColor3f(0.4f, 0.8f, 1.0f);
             else                          side_color(b, 1.0f);
             glutSolidCube(1.0);
