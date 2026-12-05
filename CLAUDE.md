@@ -29,6 +29,7 @@
 - Inimigo derrubado (atordoado, `STUN_TIME` = 2,5 s, o mesmo que as portas vão usar) não é alvo de nada: só morre por execução (espaço em cima dele), que trava o jogador por `EXECUTE_TIME` = 1 s. Ações que travam ficam em `Entity.action`; o render anima pelo progresso `1 - actionTimer / actionDuration`.
 - IA: máquina de estados finitos (patrulha, perseguição, ataque, atordoado, morto). Cada inimigo tem três círculos: corpo (colisão), visão 360° (~6 células, exige linha de visada sem parede) e audição (~10 células, atravessa paredes, reage a tiros).
 - Patrulha: ida e volta entre ponto de partida e destino. Alertado, persegue pela BFS (busca em largura) na grade até a última posição vista; sem ver o jogador por ~3 s, volta a patrulhar (a mesma BFS leva de volta à rota). Arma de fogo: para e atira; corpo a corpo: corre até encostar.
+- IA implementada em `src/enemy_ai.c` (05/12): BFS de 4 direções (`find_path`), com atalho quando o corpo passa direto até o ponto seguinte (3 raios: central e dois deslocados de um raio); porta fechada bloqueia o caminho. Velocidades: patrulha 2,0, perseguição 3,4 (jogador 4,0). Tempo de reação de 0,35 s antes do primeiro golpe. Atira a até 5,5 células; bate a até 1,0. Sem munição, luta de punho. Quem acaba de levantar do atordoamento já entra em perseguição. Testes em `tests/test_ai.c`.
 - Fase carregada de arquivo texto em `assets/levels/` (como a matriz do Pac-Man da aula): `#` parede, `.` chão, `+` porta, `@` jogador, dígitos `1`/`2`/`3` armas no chão (taco/pistola/escopeta), letra maiúscula = inimigo e a mesma letra minúscula = destino dele (sem destino, fica de guarda). Abaixo de `---`, lista a arma de cada inimigo (padrão: taco).
 - Contratos compartilhados em `src/game.h`: plano do chão com `Vec2.x` = X e `Vec2.y` = Z do OpenGL; estado global único `Game g`; vetores de tamanho fixo, sem malloc.
 - Sombras simples: projeção por matriz ou stencil buffer.
@@ -63,7 +64,7 @@
 - freeglut 3.8.0 compilado como biblioteca estática e versionado em `third_party/freeglut/` (sem DLL).
 - No PowerShell, na raiz do projeto: `$env:Path = "C:\Users\Pedro\tools\w64devkit\bin;$env:Path"; make run`
 - `make test` compila e roda `tests/test_collision.c` (colisões e leitura da fase 1). Não usar o nome `near` em código C: é macro do Windows.
-- `src/stubs.c` tem funções `weak` temporárias; as definições reais (player.c, enemy_ai.c etc.) assumem sozinhas e o arquivo some quando todas existirem.
+- `stubs.c` foi removido: todas as funções dos contratos já têm implementação real.
 - Em `game.h`, não usar o nome `MAX_PATH` (conflita com o Windows); o do caminho da BFS é `PATH_MAX_LEN`.
 
 ## Pendências
