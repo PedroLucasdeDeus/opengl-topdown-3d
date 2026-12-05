@@ -1,0 +1,142 @@
+/* Testes de enemy_ai.c na fase 1, sem janela. Rodar com: make test
+ *
+ * Inimigos da fase 1 (ordem do arquivo): 0 = A (pistola, patrulha 11.5 -> 17.5 em y 2.5),
+ * 1 = B (taco, patrulha 3.5 -> 7.5 em y 7.5), 2 = C (escopeta, patrulha 14.5 -> 18.5).
+ * Jogador nasce em (1.5, 1.5), na sala do canto, separada das outras por parede e portas. */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "game.h"
+
+Game g;
+
+static int failures = 0;
+
+#define CHECK(cond) do { if (!(cond)) { printf("FALHOU (linha %d): %s\n", __LINE__, #cond); failures++; } } while (0)
+
+static int close_to(float a, float b, float tol) { return fabsf(a - b) < tol; }
+
+static void run(float seconds)
+{
+    float t;
+    for (t = 0; t < seconds; t += 1.0f / 30) {
+        enemies_update(1.0f / 30);
+        bullets_update(1.0f / 30);
+    }
+}
+
+static void reset(void)
+{
+    level_load(&g.level, "assets/levels/fase1.txt");
+    memset(&g.player, 0, sizeof g.player);
+    memset(g.bullets, 0, sizeof g.bullets);
+    g.player.pos = g.level.playerSpawn;
+    g.player.radius = 0.35f;
+    g.player.alive = 1;
+    g.state = STATE_PLAYING;
+}
+
+static Vec2 pt(float x, float y) { Vec2 p; p.x = x; p.y = y; return p; }
+
+int main(void)
+{
+    Vec2 path[PATH_MAX_LEN];
+    Entity *A;
+    int n, i, ok;
+
+    /* ---------- BFS ---------- */
+    reset();
+    n = find_path(&g.level, pt(1.5f, 1.5f), pt(5.5f, 4.5f), path, PATH_MAX_LEN);
+    CHECK(n == 7);                                   /* 4 em x + 3 em y */
+    CHECK(close_to(path[n - 1].x, 5.5f, 0.001f) && close_to(path[n - 1].y, 4.5f, 0.001f));
+    ok = 1;
+    for (i = 0; i < n; i++)
+        if (level_is_solid(&g.level, (int)floorf(path[i].x), (int)floorf(path[i].y))) ok = 0;
+    CHECK(ok);
+
+    CHECK(find_path(&g.level, pt(1.5f, 1.5f), pt(1.5f, 1.5f), path, PATH_MAX_LEN) == 1);     /* mesma celula */
+    CHECK(find_path(&g.level, pt(1.5f, 1.5f), pt(0.5f, 0.5f), path, PATH_MAX_LEN) == 0);     /* destino em parede */
+    CHECK(find_path(&g.level, pt(1.5f, 1.5f), pt(9.5f, 1.5f), path, PATH_MAX_LEN) == 0);     /* portas fechadas */
+    g.level.doors[0].open = 1.0f;                                                           /* porta (7,3) */
+    n = find_path(&g.level, pt(1.5f, 1.5f), pt(9.5f, 1.5f), path, PATH_MAX_LEN);
+    CHECK(n > 0 && close_to(path[n - 1].x, 9.5f, 0.001f));
+    CHECK(find_path(&g.level, pt(1.5f, 1.5f), pt(9.5f, 1.5f), path, 5) == 0);                /* nao cabe em maxLen */
+
+    /* ---------- visao ---------- */
+    reset();
+    A = &g.enemies[0];
+    CHECK(!can_see(A, pt(1.5f, 1.5f)));              /* longe demais */
+    CHECK(can_see(A, pt(9.5f, 2.5f)));               /* perto e sem parede */
+    CHECK(!can_see(A, pt(6.5f, 2.5f)));              /* perto, mas atras do muro */
+
+    /* ---------- audicao ---------- */
+    reset();
+    make_noise(pt(6.5f, 2.5f));                      /* sala do lado, atras do muro */
+    CHECK(g.enemies[0].state == AI_CHASE);           /* A esta a 5 de distancia: ouve atraves da parede */
+    CHECK(close_to(g.enemies[0].lastSeen.x, 6.5f, 0.001f));
+    reset();
+    make_noise(pt(1.5f, 1.5f));                      /* A esta a ~10.05: fora do circulo de audicao */
+    CHECK(g.enemies[0].state == AI_PATROL);
+    CHECK(g.enemies[1].state == AI_CHASE);           /* B esta a ~6.3 */
+
+    /* ---------- patrulha: ida e volta ---------- */
+    reset();
+    A = &g.enemies[0];
+    run(4.0f);                                       /* 6 unidades a 2.0/s: chegou em ~3 s e ja voltou o alvo */
+    CHECK(A->state == AI_PATROL && A->goingToGoal == 0);
+    CHECK(A->pos.x > 15.0f);
+    run(3.0f);
+    CHECK(A->goingToGoal == 1);                      /* voltou ao inicio e inverteu de novo */
+    ok = 1;
+    for (i = 0; i < g.enemyCount; i++)
+        if (level_is_solid(&g.level, (int)floorf(g.enemies[i].pos.x), (int)floorf(g.enemies[i].pos.y))) ok = 0;
+    CHECK(ok);                                       /* nenhum inimigo entrou em parede */
+
+    /* ---------- ve o jogador: persegue, reage e atira (arma de fogo) ---------- */
+    reset();
+    A = &g.enemies[0];
+    g.player.pos = pt(9.5f, 2.5f);
+    run(1.0f / 30 * 3);
+    CHECK(A->state == AI_ATTACK);
+    CHECK(g.player.alive);                           /* ainda no tempo de reacao */
+    run(1.0f);
+    CHECK(!g.player.alive);                          /* tiro acertou */
+    CHECK(A->ammo < 12);
+
+    /* ---------- corpo a corpo: bate quando encosta ---------- */
+    reset();
+    g.player.pos = pt(5.5f, 7.5f);                   /* mesma sala, 2 de distancia */
+    run(1.5f);
+    CHECK(!g.player.alive);
+
+    /* ---------- perde o jogador: persegue por ~3 s e volta a patrulhar ---------- */
+    reset();
+    A = &g.enemies[0];
+    make_noise(pt(6.5f, 2.5f));                      /* alerta A; sem caminho ate la (portas fechadas) */
+    run(1.0f);
+    CHECK(A->state == AI_CHASE);
+    run(2.5f);
+    CHECK(A->state == AI_PATROL);
+
+    /* ---------- derrubado: levanta e ja sabe onde voce esta ---------- */
+    reset();
+    A = &g.enemies[0];
+    entity_stun(A);
+    run(STUN_TIME - 0.3f);
+    CHECK(A->state == AI_STUNNED);
+    run(0.6f);
+    CHECK(A->state == AI_CHASE);
+
+    /* ---------- morto nao age ---------- */
+    reset();
+    A = &g.enemies[0];
+    entity_kill(A);
+    {
+        Vec2 before = A->pos;
+        run(2.0f);
+        CHECK(close_to(A->pos.x, before.x, 0.0001f) && A->state == AI_DEAD);
+    }
+
+    if (failures == 0) printf("testes de IA passaram\n");
+    return failures != 0;
+}
