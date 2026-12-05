@@ -38,6 +38,7 @@ void update(float dt)
     g.time += dt;
     if (g.state != STATE_PLAYING)
         return;
+    doors_update(dt);                   /* antes do movimento: quem encosta abre a porta */
     player_update(dt);
     bullets_update(dt);
     enemies_update(dt);
