@@ -2,12 +2,14 @@
  *
  * Todo ataque comeca com uma reta: da entidade na direcao do alvo, cortada na primeira
  * parede (raycast_level). O que acontece nela depende da arma:
- *  - arma de fogo: uma bala pequena corre a reta ate a parede;
+ *  - arma de fogo: cada bala corre a sua reta ate a parede (a escopeta solta varias de
+ *    uma vez, num padrao de angulos; o rifle espalha um pouco ao acaso);
  *  - corpo a corpo (taco ou punho): um retangulo um pouco menor que o corpo aparece colado
  *    na frente da entidade e fica parado por MELEE_TIME;
  *  - arremesso: a arma corre a reta ate um pouco antes da parede e cai no chao.
  * Os tres sao "Bullet" e acertam so o lado oposto, sumindo no primeiro acerto.
  * Taco e bala matam; punho e arma arremessada atordoam. Derrubado so morre por execucao.
+ * Inimigo derrubado ou morto larga a arma no chao, com a municao que sobrou.
  */
 #include <math.h>
 #include <string.h>
@@ -19,17 +21,44 @@
 #define THROW_MARGIN   (THROW_RADIUS + 0.1f)   /* a arma cai antes da parede, nao dentro */
 #define MELEE_TIME     0.15f
 #define KILL_SCORE     100
+#define DEG2RAD        0.017453293f
 
-static int is_melee(WeaponType w) { return w == WEAPON_NONE || w == WEAPON_BAT; }
+/* ---------- tabela de armas: ajuste os valores aqui ---------- */
 
-static float weapon_cooldown(WeaponType w)
+typedef struct {
+    float        cooldown;      /* tempo entre ataques, em segundos */
+    int          pellets;       /* balas por tiro (0 = corpo a corpo) */
+    const float *pattern;       /* angulo de cada bala em relacao a mira, em graus (NULL = 0) */
+    float        randomSpread;  /* desvio aleatorio extra de cada bala: +- graus */
+    const float *delays;        /* atraso de cada bala depois do clique, em segundos (NULL = 0) */
+} WeaponInfo;
+
+/* Escopeta: uma entrada por bala nas duas listas (mesmo tamanho). Para mudar o
+ * espalhamento, mude o padrao; o numero de balas por tiro e o tamanho dele.
+ * Os atrasos fazem algumas balas sairem um pouco depois do clique. */
+static const float SHOTGUN_PATTERN[] = { -9.0f, -6.0f, -3.0f, 0.0f, 3.0f, 6.0f, 9.0f };
+static const float SHOTGUN_DELAY[]   = { 0.0f, 0.03f, 0.09f, 0.0f, 0.08f, 0.0f, 0.07f };
+#define SHOTGUN_PELLETS ((int)(sizeof SHOTGUN_PATTERN / sizeof SHOTGUN_PATTERN[0]))
+
+/* Uma linha por WeaponType, na ordem do enum. A municao cheia fica no game.h. */
+static const WeaponInfo WEAPONS[] = {
+    /* WEAPON_NONE (punho) */ { 0.30f, 0,               NULL,            0.0f, NULL },
+    /* WEAPON_BAT          */ { 0.35f, 0,               NULL,            0.0f, NULL },
+    /* WEAPON_PISTOL       */ { 0.25f, 1,               NULL,            0.0f, NULL },
+    /* WEAPON_SHOTGUN      */ { 0.80f, SHOTGUN_PELLETS, SHOTGUN_PATTERN, 2.0f, SHOTGUN_DELAY },
+    /* WEAPON_RIFLE        */ { 0.09f, 1,               NULL,            3.0f, NULL },
+};
+
+int weapon_is_ranged(WeaponType w) { return WEAPONS[w].pellets > 0; }
+static int is_melee(WeaponType w)  { return !weapon_is_ranged(w); }
+
+/* Gerador de numeros pseudoaleatorios proprio (congruencial linear): sempre a mesma
+ * sequencia, entao os testes sao repetiveis. Devolve um valor em [-1, 1). */
+static unsigned int rngState = 12345u;
+static float rand_signed(void)
 {
-    switch (w) {
-    case WEAPON_BAT:     return 0.35f;
-    case WEAPON_PISTOL:  return 0.25f;
-    case WEAPON_SHOTGUN: return 0.80f;
-    default:             return 0.30f;   /* punho */
-    }
+    rngState = rngState * 1664525u + 1013904223u;
+    return (float)(rngState >> 8) / 8388608.0f - 1.0f;   /* 2^23: [0, 2) - 1 */
 }
 
 /* Direcao unitaria de 'from' para 'to'. Alvo em cima da entidade: usa o angulo atual. */
@@ -93,8 +122,17 @@ int is_hittable(const Entity *e)
     return e->alive && e->state != AI_STUNNED && e->state != AI_DEAD;
 }
 
+void drop_weapon(Entity *e)
+{
+    if (e->weapon == WEAPON_NONE) return;
+    drop_pickup(e->pos, e->weapon, e->ammo);   /* arma de fogo cai com a municao que sobrou */
+    e->weapon = WEAPON_NONE;
+    e->ammo = 0;
+}
+
 void entity_stun(Entity *e)
 {
+    if (e != &g.player) drop_weapon(e);         /* inimigo derrubado larga a arma */
     e->state = AI_STUNNED;
     e->stateTimer = STUN_TIME;
     e->vel.x = e->vel.y = 0;
@@ -102,6 +140,7 @@ void entity_stun(Entity *e)
 
 void entity_kill(Entity *e)
 {
+    if (e != &g.player) drop_weapon(e);         /* inimigo morto larga a arma */
     e->alive = 0;
     e->state = AI_DEAD;
     if (e == &g.player) {
@@ -151,6 +190,14 @@ int melee_would_hit(const Entity *who, Vec2 target, const Entity *victim)
                           hl, MELEE_HALF_WID, victim->pos, victim->radius);
 }
 
+/* Indice que identifica quem golpeou (ver Bullet.owner). */
+static int owner_index(const Entity *who)
+{
+    if (who == &g.player) return -1;
+    if (who >= g.enemies && who < g.enemies + g.enemyCount) return (int)(who - g.enemies);
+    return -2;                                   /* entidade fora do jogo (testes): nao acompanha */
+}
+
 void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
 {
     Vec2 dir;
@@ -165,23 +212,35 @@ void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
                        who->weapon == WEAPON_NONE ? EFFECT_STUN : EFFECT_KILL, who->pos, dir);
         if (!b) return;
         b->halfLen = melee_half_len(who);
-        if (who == &g.player)                                         b->owner = -1;
-        else if (who >= g.enemies && who < g.enemies + g.enemyCount)  b->owner = (int)(who - g.enemies);
-        else                                                          b->owner = -2; /* nao acompanha */
+        b->owner = owner_index(who);
         b->pos = melee_center(who, dir, b->halfLen);
         b->end = b->pos;
         b->timer = MELEE_TIME;
     } else {
+        /* um tiro gasta 1 de municao e solta 'pellets' balas, cada uma com a sua reta */
+        const WeaponInfo *wi = &WEAPONS[who->weapon];
+        float base = who->angle;
+        int k;
         if (who->ammo <= 0) return;
-        b = new_bullet(fromPlayer, SHOT_BULLET, EFFECT_KILL, who->pos, dir);
-        if (!b) return;
         who->ammo--;
-        b->end = raycast_level(&g.level, who->pos, dir, RAY_MAX_DIST);
-        b->vel.x = dir.x * BULLET_SPEED;
-        b->vel.y = dir.y * BULLET_SPEED;
+        for (k = 0; k < wi->pellets; k++) {
+            float a = base;
+            Vec2 d;
+            if (wi->pattern)          a += wi->pattern[k] * DEG2RAD;
+            if (wi->randomSpread > 0) a += rand_signed() * wi->randomSpread * DEG2RAD;
+            d.x = cosf(a);
+            d.y = sinf(a);
+            b = new_bullet(fromPlayer, SHOT_BULLET, EFFECT_KILL, who->pos, d);
+            if (!b) break;
+            b->owner = owner_index(who);
+            b->delay = wi->delays ? wi->delays[k] : 0.0f;   /* > 0: sai depois (bullets_update) */
+            b->end = raycast_level(&g.level, who->pos, d, RAY_MAX_DIST);
+            b->vel.x = d.x * BULLET_SPEED;
+            b->vel.y = d.y * BULLET_SPEED;
+        }
         make_noise(who->pos);   /* tiro faz barulho: alerta quem ouve */
     }
-    who->cooldown = weapon_cooldown(who->weapon);
+    who->cooldown = WEAPONS[who->weapon].cooldown;
 }
 
 void weapon_throw(Entity *who, Vec2 target, int fromPlayer)
@@ -236,8 +295,8 @@ static Entity *find_target(const Bullet *b)
     return NULL;
 }
 
-/* Dono da hitbox corpo a corpo (NULL = nao acompanha ninguem). */
-static Entity *melee_owner(const Bullet *b)
+/* Dono do golpe (NULL = nao acompanha ninguem). */
+static Entity *shot_owner(const Bullet *b)
 {
     if (b->owner == -1) return &g.player;
     if (b->owner >= 0 && b->owner < g.enemyCount) return &g.enemies[b->owner];
@@ -272,7 +331,7 @@ void bullets_update(float dt)
 
         if (b->kind == SHOT_MELEE) {
             /* acompanha o dono: recoloca na frente dele, com o angulo do momento do golpe */
-            Entity *o = melee_owner(b);
+            Entity *o = shot_owner(b);
             if (o) {
                 Vec2 dir = { cosf(b->angle), sinf(b->angle) };
                 if (!is_hittable(o)) { finish(b); continue; }   /* dono morreu ou caiu */
@@ -283,6 +342,20 @@ void bullets_update(float dt)
             b->timer -= dt;
             if (b->timer <= 0) finish(b);
             continue;
+        }
+
+        /* bala atrasada: espera; ao sair, parte de onde o dono esta agora, com o mesmo
+         * angulo, e a reta e recalculada dali. Dono morto ou caido: a bala nao sai. */
+        if (b->delay > 0) {
+            Entity *o = shot_owner(b);
+            b->delay -= dt;
+            if (b->delay > 0) continue;
+            if (o) {
+                Vec2 dir = { cosf(b->angle), sinf(b->angle) };
+                if (!is_hittable(o)) { b->alive = 0; continue; }
+                b->origin = b->pos = o->pos;
+                b->end = raycast_level(&g.level, o->pos, dir, RAY_MAX_DIST);
+            }
         }
 
         /* anda pela reta em passos curtos, testando acerto a cada um;

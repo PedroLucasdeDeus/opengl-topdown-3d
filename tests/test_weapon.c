@@ -177,6 +177,120 @@ int main(void)
     run(STUN_TIME + 0.1f);
     CHECK(e->state == AI_PATROL);
 
+    /* ---------- tipos de arma ---------- */
+    {
+        float cdPistol, cdShotgun, cdRifle;
+        int n, okAngles, spread;
+        const float pattern[7] = { -9, -6, -3, 0, 3, 6, 9 };
+
+        /* escopeta: um tiro, 7 balas perto dos angulos do padrao (+-2 graus aleatorios),
+         * gasta 1 de municao; algumas saem depois do clique (SHOTGUN_DELAY, ate ~0.3 s) */
+        reset();
+        g.player.weapon = WEAPON_SHOTGUN; g.player.ammo = SHOTGUN_AMMO;
+        g.player.angle = 0;
+        weapon_attack(&g.player, g.input.mouseWorld, 1);         /* mira em +x (angulo 0) */
+        cdShotgun = g.player.cooldown;
+        CHECK(g.player.ammo == SHOTGUN_AMMO - 1 && SHOTGUN_AMMO == 8);
+        n = 0; okAngles = 1;
+        {
+            int waiting = 0;
+            for (i = 0; i < MAX_BULLETS; i++) {
+                Bullet *b = &g.bullets[i];
+                if (!b->alive || b->kind != SHOT_BULLET) continue;
+                if (fabsf(b->angle * 57.29578f - pattern[n < 7 ? n : 6]) > 2.0f + 1e-3f) okAngles = 0;
+                if (b->delay > 0) waiting++;
+                n++;
+            }
+            CHECK(n == 7 && okAngles);
+            CHECK(waiting >= 1 && waiting < 7);                  /* parte sai no clique, parte depois */
+        }
+
+        /* bala atrasada sai de onde o jogador esta agora, nao de onde clicou */
+        {
+            Vec2 click = g.player.pos;
+            int released = 1, fromHere = 0;
+            g.input.keys['s'] = 1;                               /* anda para baixo enquanto espera */
+            run(0.35f);
+            g.input.keys['s'] = 0;
+            for (i = 0; i < MAX_BULLETS; i++) {
+                Bullet *b = &g.bullets[i];
+                if (!b->alive || b->kind != SHOT_BULLET) continue;
+                if (b->delay > 0) released = 0;
+                if (b->origin.y > click.y + 0.1f) fromHere = 1;
+            }
+            CHECK(released && fromHere);
+        }
+
+        /* pistola: 1 bala, sem espalhamento */
+        reset();
+        g.player.weapon = WEAPON_PISTOL; g.player.ammo = PISTOL_AMMO;
+        weapon_attack(&g.player, g.input.mouseWorld, 1);
+        cdPistol = g.player.cooldown;
+        n = 0;
+        for (i = 0; i < MAX_BULLETS; i++) if (g.bullets[i].alive) n++;
+        CHECK(n == 1 && close_to(g.bullets[0].angle, 0.0f, 1e-4f));
+
+        /* rifle: 30 balas, bem mais rapido que a pistola, espalhamento pequeno (+-3 graus) */
+        reset();
+        g.player.weapon = WEAPON_RIFLE; g.player.ammo = RIFLE_AMMO;
+        CHECK(RIFLE_AMMO == 30);
+        for (i = 0; i < 20; i++) {
+            g.player.cooldown = 0;
+            weapon_attack(&g.player, g.input.mouseWorld, 1);
+        }
+        cdRifle = g.player.cooldown;
+        CHECK(g.player.ammo == RIFLE_AMMO - 20);
+        okAngles = 1; spread = 0;
+        for (i = 0; i < MAX_BULLETS; i++) {
+            Bullet *b = &g.bullets[i];
+            if (!b->alive) continue;
+            if (fabsf(b->angle * 57.29578f) > 3.0f + 1e-3f) okAngles = 0;
+            if (fabsf(b->angle * 57.29578f) > 0.5f) spread = 1;
+        }
+        CHECK(okAngles && spread);
+
+        CHECK(cdShotgun > cdPistol && cdPistol > cdRifle * 2);
+    }
+
+    /* inimigo derrubado larga a arma com a municao que sobrou e fica desarmado */
+    reset();
+    e = &g.enemies[0];
+    e->pos.x = 3.5f; e->pos.y = 2.5f;
+    e->weapon = WEAPON_PISTOL; e->ammo = PISTOL_AMMO;
+    weapon_attack(e, g.player.pos, 0); e->cooldown = 0;
+    weapon_attack(e, g.player.pos, 0);
+    CHECK(e->ammo == PISTOL_AMMO - 2);
+    {
+        int before = g.pickupCount;
+        entity_stun(e);
+        CHECK(e->weapon == WEAPON_NONE && e->ammo == 0);
+        CHECK(g.pickupCount == before + 1);
+        CHECK(g.pickups[before].alive && g.pickups[before].weapon == WEAPON_PISTOL &&
+              g.pickups[before].ammo == 10);
+        CHECK(close_to(g.pickups[before].pos.x, 3.5f, 1e-4f));
+    }
+
+    /* inimigo morto tambem larga a arma */
+    reset();
+    e = &g.enemies[2];                                   /* C, escopeta */
+    {
+        int before = g.pickupCount;
+        entity_kill(e);
+        CHECK(g.pickupCount == before + 1 && g.pickups[before].weapon == WEAPON_SHOTGUN &&
+              g.pickups[before].ammo == SHOTGUN_AMMO);
+    }
+
+    /* fase de teste: as quatro armas estao na primeira sala (x 1..6, y 1..4) */
+    reset();
+    {
+        int has[5] = { 0 };
+        for (i = 0; i < g.pickupCount; i++) {
+            Pickup *p = &g.pickups[i];
+            if (p->pos.x > 1 && p->pos.x < 7 && p->pos.y > 1 && p->pos.y < 5) has[p->weapon] = 1;
+        }
+        CHECK(has[WEAPON_BAT] && has[WEAPON_PISTOL] && has[WEAPON_SHOTGUN] && has[WEAPON_RIFLE]);
+    }
+
     if (failures == 0) printf("testes de armas passaram\n");
     return failures != 0;
 }

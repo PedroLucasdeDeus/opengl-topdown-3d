@@ -78,6 +78,7 @@ static void on_key_down(unsigned char key, int x, int y)
     if (key >= 'A' && key <= 'Z') key = (unsigned char)(key + 32);  /* WASD com Caps Lock */
     g.input.keys[key] = 1;
     if (key == 'r' && g.state == STATE_DEAD) game_start_level(g.levelIndex);  /* reinicia */
+    if (key == 't') g.showShotLines = !g.showShotLines;   /* so no quadro em que a tecla desce */
 }
 
 static void on_key_up(unsigned char key, int x, int y)
@@ -108,6 +109,7 @@ int main(int argc, char **argv)
     glutCreateWindow("Top-down 3D");
 
     render_init();
+    g.showShotLines = 1;                  /* reta dos tiros comeca ligada; R nao muda a escolha */
     game_start_level(0);
 
     glutDisplayFunc(on_display);

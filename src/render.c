@@ -120,6 +120,7 @@ static void weapon_color(WeaponType w)
     case WEAPON_BAT:     glColor3f(0.65f, 0.42f, 0.20f); break;
     case WEAPON_PISTOL:  glColor3f(0.75f, 0.75f, 0.80f); break;
     case WEAPON_SHOTGUN: glColor3f(0.70f, 0.15f, 0.10f); break;
+    case WEAPON_RIFLE:   glColor3f(0.20f, 0.45f, 0.20f); break;
     default:             glColor3f(1.0f, 0.85f, 0.70f);  break;
     }
 }
@@ -204,12 +205,16 @@ static void side_color(const Bullet *b, float k)
     else               glColor3f(1.0f * k, 0.5f * k, 0.1f * k);
 }
 
+/* Tamanho desenhado da bala (retangulo), independente do raio de colisao. */
+#define BULLET_DRAW_LEN  0.30f
+#define BULLET_DRAW_WID  0.08f
+
 static void draw_shots(void)
 {
     int i;
     for (i = 0; i < MAX_BULLETS; i++) {
         const Bullet *b = &g.bullets[i];
-        if (!b->alive) continue;
+        if (!b->alive || b->delay > 0) continue;     /* bala atrasada ainda nao saiu */
 
         if (b->kind == SHOT_MELEE) {
             glPushMatrix();
@@ -223,19 +228,27 @@ static void draw_shots(void)
             continue;
         }
 
-        glDisable(GL_LIGHTING);
-        side_color(b, b->kind == SHOT_THROWN ? 0.5f : 1.0f);
-        glBegin(GL_LINES);
-        glVertex3f(b->origin.x, 0.5f, b->origin.y);
-        glVertex3f(b->end.x,    0.5f, b->end.y);
-        glEnd();
-        glEnable(GL_LIGHTING);
+        if (g.showShotLines) {                       /* reta do tiro (tecla T) */
+            glDisable(GL_LIGHTING);
+            side_color(b, b->kind == SHOT_THROWN ? 0.5f : 1.0f);
+            glBegin(GL_LINES);
+            glVertex3f(b->origin.x, 0.5f, b->origin.y);
+            glVertex3f(b->end.x,    0.5f, b->end.y);
+            glEnd();
+            glEnable(GL_LIGHTING);
+        }
 
         glPushMatrix();
         glTranslatef(b->pos.x, 0.5f, b->pos.y);
         if (b->kind == SHOT_BULLET) {
-            glColor3f(1.0f, 1.0f, 0.8f);
-            glutSolidSphere(BULLET_RADIUS, 8, 6);
+            /* tracante: caixa alongada na direcao do voo, sem luz (cor cheia, sempre visivel).
+             * So o desenho; a colisao continua sendo o circulo BULLET_RADIUS. */
+            glRotatef(-b->angle * 57.29578f, 0, 1, 0);
+            glScalef(BULLET_DRAW_LEN, BULLET_DRAW_WID, BULLET_DRAW_WID);
+            glDisable(GL_LIGHTING);
+            glColor3f(1.0f, 0.95f, 0.55f);
+            glutSolidCube(1.0);
+            glEnable(GL_LIGHTING);
         } else {
             glRotatef(g.time * 720.0f, 0, 1, 0);     /* arma girando no ar */
             glScalef(THROW_RADIUS * 2.6f, 0.12f, THROW_RADIUS);
@@ -252,6 +265,7 @@ static const char *weapon_name(WeaponType w)
     case WEAPON_BAT:     return "Taco";
     case WEAPON_PISTOL:  return "Pistola";
     case WEAPON_SHOTGUN: return "Escopeta";
+    case WEAPON_RIFLE:   return "Rifle";
     default:             return "Punhos";
     }
 }
@@ -263,7 +277,7 @@ static void draw_hud(void)
     int w = glutGet(GLUT_WINDOW_WIDTH), h = glutGet(GLUT_WINDOW_HEIGHT);
     const Entity *pl = &g.player;
 
-    if (pl->weapon == WEAPON_PISTOL || pl->weapon == WEAPON_SHOTGUN)
+    if (weapon_is_ranged(pl->weapon))
         snprintf(buf, sizeof buf, "Arma: %s (%d)   Pontos: %d", weapon_name(pl->weapon), pl->ammo, g.score);
     else
         snprintf(buf, sizeof buf, "Arma: %s   Pontos: %d", weapon_name(pl->weapon), g.score);

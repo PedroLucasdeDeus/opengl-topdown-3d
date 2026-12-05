@@ -39,6 +39,13 @@
 #define ENEMY_MELEE_HALF_LEN  0.18f
 #define MELEE_HALF_WID        0.30f  /* 0.6 de lado (o corpo mede 0.7) */
 
+/* Municao cheia de cada arma de fogo (armas no chao da fase e inimigos comecam assim).
+ * Tempo entre tiros, balas por tiro e espalhamento ficam na tabela do weapon.c. */
+#define PISTOL_AMMO     12
+#define SHOTGUN_AMMO     8
+#define RIFLE_AMMO      30
+#define PICKUP_RADIUS  0.5f   /* distancia para pegar uma arma do chao (jogador e inimigo) */
+
 /* ---------- Portas vaivem ---------- */
 #define DOOR_OPEN_SPEED  8.0f  /* open vai de 0 a 1 (e volta) em ~0.12 s */
 #define DOOR_CLOSE_DELAY 1.5f  /* tempo aberta, com a passagem livre, antes de fechar */
@@ -68,7 +75,7 @@ typedef struct {
 
 /* ---------- Armas e entidades ---------- */
 /* WEAPON_NONE = punho: corpo a corpo que atordoa em vez de matar. */
-typedef enum { WEAPON_NONE, WEAPON_BAT, WEAPON_PISTOL, WEAPON_SHOTGUN } WeaponType;
+typedef enum { WEAPON_NONE, WEAPON_BAT, WEAPON_PISTOL, WEAPON_SHOTGUN, WEAPON_RIFLE } WeaponType;
 
 /* Acao que trava a entidade por um tempo. O render usa o progresso
  * (1 - actionTimer / actionDuration) para animar; a logica nao depende do desenho. */
@@ -78,7 +85,8 @@ typedef enum {
     AI_PATROL,    /* vai e volta entre start e goal */
     AI_CHASE,     /* segue o caminho ate lastSeen; volta a patrulhar quando lostTimer zera */
     AI_ATTACK,    /* atira (arma de fogo) ou bate (corpo a corpo) */
-    AI_STUNNED,   /* atordoado por porta */
+    AI_STUNNED,   /* atordoado (porta, punho, arremesso); a arma cai no chao */
+    AI_UNARMED,   /* sem arma: vai ate a arma mais proxima (BFS) ou fica parado; nunca usa punho */
     AI_DEAD
 } AIState;
 
@@ -110,6 +118,7 @@ typedef struct {
     Vec2       path[PATH_MAX_LEN]; /* caminho da BFS, celula a celula */
     int        pathLen, pathIndex;
     float      repathTimer;    /* intervalo para recalcular a BFS */
+    int        targetPickup;   /* AI_UNARMED: indice da arma no chao que esta indo pegar (-1 = nenhuma) */
 } Entity;
 
 /* Todo golpe e um "Bullet": a bala da arma de fogo, a hitbox do corpo a corpo e a
@@ -132,8 +141,11 @@ typedef struct {
     float      angle;          /* direcao da reta / rotacao da hitbox */
     float      timer;          /* vida restante da hitbox corpo a corpo */
     float      halfLen;        /* meio comprimento da hitbox (jogador e inimigo diferem) */
+    float      delay;          /* bala atrasada: espera (nao anda, nao acerta, nao aparece)
+                                  e sai da posicao atual do dono quando chega a zero */
     int        owner;          /* quem golpeou: -1 = jogador, >= 0 = indice do inimigo,
-                                  -2 = ninguem; a hitbox acompanha o dono enquanto existe */
+                                  -2 = ninguem; a hitbox acompanha o dono enquanto existe e
+                                  a bala atrasada sai de onde ele estiver */
     WeaponType weapon;         /* arma arremessada */
     int        ammo;           /* municao que ela leva */
 } Bullet;
@@ -168,6 +180,7 @@ typedef struct {
     float     comboTimer;
 
     int       modifier;        /* gancho da mecanica criativa (0 = nenhuma) */
+    int       showShotLines;   /* desenha a reta de cada tiro (tecla T liga/desliga) */
 
     Input     input;
     float     time;
@@ -200,6 +213,8 @@ void bullets_update(float dt);          /* move balas e armas arremessadas, apli
 void weapon_attack(Entity *who, Vec2 target, int fromPlayer);  /* atira ou bate com a arma atual */
 void weapon_throw(Entity *who, Vec2 target, int fromPlayer);   /* arremessa a arma atual (punho nao) */
 int  melee_would_hit(const Entity *who, Vec2 target, const Entity *victim); /* golpe agora acertaria? */
+int  weapon_is_ranged(WeaponType w);    /* arma de fogo (pistola, escopeta, rifle) */
+void drop_weapon(Entity *e);            /* larga a arma atual no chao, com a municao que sobrou */
 int  is_hittable(const Entity *e);      /* vivo e de pe: derrubado so morre por execucao */
 void entity_stun(Entity *e);
 void entity_kill(Entity *e);
