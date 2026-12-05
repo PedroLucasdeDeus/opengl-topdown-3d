@@ -86,3 +86,5 @@
 - O Claude pode fazer commit, push e abrir PR, avisando o usuário em cada momento. O merge fica com a dupla.
 - Nunca trabalhar direto na `main`: uma branch por tarefa (`feat/...`, `fix/...`, `docs/...`), commits pequenos com mensagem em português, PR para a `main`.
 - O `game.h` (contratos compartilhados) entra na `main` antes dos blocos individuais.
+- PRs bem escritos e explicados (05/12), no padrão do `.github/pull_request_template.md`: Resumo (o quê e por quê), O que mudou (por arquivo), Decisões de código (o porquê, para defender na apresentação), Como testar (comandos e resultado), Fora do escopo/pendências. Título curto em português. Sempre dizer a branch de destino correta (`main`): o PR #8 (portas) foi mergeado em `feat/armas` por engano e não chegou à `main`.
+- Antes de pedir o merge, conferir `git merge-base --is-ancestor <commit> origin/main` para ter certeza de que o trabalho entrou na `main`.
