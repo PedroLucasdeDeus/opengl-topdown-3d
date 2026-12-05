@@ -226,9 +226,12 @@ static void side_color(const Bullet *b, float k)
 #define BULLET_DRAW_LEN  0.30f
 #define BULLET_DRAW_WID  0.08f
 
+#define SHOT_HEIGHT 1.0f     /* altura em que a bala e desenhada */
+
 static void draw_shots(void)
 {
     int i;
+    float h;
     for (i = 0; i < MAX_BULLETS; i++) {
         const Bullet *b = &g.bullets[i];
         if (!b->alive || b->delay > 0) continue;     /* bala atrasada ainda nao saiu */
@@ -245,18 +248,23 @@ static void draw_shots(void)
             continue;
         }
 
+        /* a bala voa na altura do peito, acima dos moveis baixos (a mais alta, o balcao, tem
+         * 0.9): so assim se ve que ela passa POR CIMA e nao "atravessa" o movel. A arma
+         * arremessada voa baixo, pois para no primeiro movel. */
+        h = b->kind == SHOT_BULLET ? SHOT_HEIGHT : 0.5f;
+
         if (g.showShotLines) {                       /* reta do tiro (tecla T) */
             glDisable(GL_LIGHTING);
             side_color(b, b->kind == SHOT_THROWN ? 0.5f : 1.0f);
             glBegin(GL_LINES);
-            glVertex3f(b->origin.x, 0.5f, b->origin.y);
-            glVertex3f(b->end.x,    0.5f, b->end.y);
+            glVertex3f(b->origin.x, h, b->origin.y);
+            glVertex3f(b->end.x,    h, b->end.y);
             glEnd();
             glEnable(GL_LIGHTING);
         }
 
         glPushMatrix();
-        glTranslatef(b->pos.x, 0.5f, b->pos.y);
+        glTranslatef(b->pos.x, h, b->pos.y);
         if (b->kind == SHOT_BULLET) {
             /* tracante: caixa alongada na direcao do voo, sem luz (cor cheia, sempre visivel).
              * So o desenho; a colisao continua sendo o circulo BULLET_RADIUS. */
