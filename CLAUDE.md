@@ -22,6 +22,7 @@
 - Extras: `stb_image.h` (carregar PNG/JPG) e `miniaudio.h` (áudio). Ambos são arquivos únicos, sem instalação.
 - Texturas procedurais (tabuleiro, ruído) são alternativa caso falte tempo.
 - Modelos: primitivas (glutSolidCube, glutSolidSphere) ou parser próprio de .OBJ.
+- Personagens (decisão do Pedro A, 04/12): cada personagem usa 2 modelos .OBJ, um para o corpo e um para as pernas. O corpo gira com `Entity.angle` (mira) e as pernas com `Entity.legsAngle` (movimento), animadas por `Entity.walkPhase`. Modelagem e animação ficam para depois; até lá, primitivas.
 - Colisões: círculos e AABB (caixa envolvente alinhada aos eixos); colisão com paredes pela grade da fase.
 - IA: máquina de estados finitos (patrulha, perseguição, ataque, atordoado, morto). Cada inimigo tem três círculos: corpo (colisão), visão 360° (~6 células, exige linha de visada sem parede) e audição (~10 células, atravessa paredes, reage a tiros).
 - Patrulha: ida e volta entre ponto de partida e destino. Alertado, persegue pela BFS (busca em largura) na grade até a última posição vista; sem ver o jogador por ~3 s, volta a patrulhar (a mesma BFS leva de volta à rota). Arma de fogo: para e atira; corpo a corpo: corre até encostar.
@@ -53,6 +54,13 @@
 - 06/12: IA, mecânica criativa, integração contínua.
 - 07/12: polimento, capturas, relatório.
 - 08/12: revisão, .zip e envio pela manhã.
+
+## Como compilar (Windows)
+- Compilador: w64devkit (gcc + make portátil), instalado em `C:\Users\Pedro\tools\w64devkit` (fora do repositório). O outro Pedro pode usar o mesmo ou qualquer MinGW com `make`.
+- freeglut 3.8.0 compilado como biblioteca estática e versionado em `third_party/freeglut/` (sem DLL).
+- No PowerShell, na raiz do projeto: `$env:Path = "C:\Users\Pedro\tools\w64devkit\bin;$env:Path"; make run`
+- `src/stubs.c` tem funções `weak` temporárias; as definições reais (player.c, enemy_ai.c etc.) assumem sozinhas e o arquivo some quando todas existirem.
+- Em `game.h`, não usar o nome `MAX_PATH` (conflita com o Windows); o do caminho da BFS é `PATH_MAX_LEN`.
 
 ## Pendências
 - Mecânica criativa: deixada para o fim, mas com prazo-limite em 06/12 (é requisito do enunciado). Manter o código preparado para um "modificador" ligável (ex.: campo no estado do jogador/jogo).

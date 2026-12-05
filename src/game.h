@@ -24,7 +24,7 @@
 #define MAX_BULLETS   128
 #define MAX_PICKUPS   32
 #define MAX_DOORS     32
-#define MAX_PATH      256
+#define PATH_MAX_LEN      256
 
 /* ---------- Basico ---------- */
 typedef struct { float x, y; } Vec2;
@@ -59,7 +59,9 @@ typedef enum {
 
 typedef struct {
     Vec2       pos, vel;
-    float      angle;          /* para onde esta virado */
+    float      angle;          /* direcao do corpo (mira / para onde olha) */
+    float      legsAngle;      /* direcao das pernas (segue o movimento) */
+    float      walkPhase;      /* fase da animacao das pernas; avanca com a velocidade */
     float      radius;         /* circulo do corpo (colisao) */
     int        alive;
     WeaponType weapon;
@@ -75,7 +77,7 @@ typedef struct {
     Vec2       lastSeen;       /* ultima posicao conhecida do jogador */
     Vec2       start, goal;    /* rota de patrulha (ida e volta) */
     int        goingToGoal;    /* 1 = indo para goal, 0 = voltando para start */
-    Vec2       path[MAX_PATH]; /* caminho da BFS, celula a celula */
+    Vec2       path[PATH_MAX_LEN]; /* caminho da BFS, celula a celula */
     int        pathLen, pathIndex;
     float      repathTimer;    /* intervalo para recalcular a BFS */
 } Entity;
