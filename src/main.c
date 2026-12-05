@@ -24,7 +24,7 @@ void update(float dt)
     player_update(dt);
     bullets_update(dt);
     enemies_update(dt);
-    progress_update();                  /* por ultimo: ve se o jogador chegou na saida */
+    progress_update();                  /* por ultimo: ve se acabaram os inimigos */
 }
 
 /* ---------- callbacks do GLUT ---------- */

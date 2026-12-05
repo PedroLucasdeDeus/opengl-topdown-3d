@@ -270,36 +270,6 @@ static const char *weapon_name(WeaponType w)
     }
 }
 
-/* Teletransporte de saida: um anel no chao com um cristal que gira. Cinza enquanto ainda ha
- * inimigos vivos (saida fechada); ciano pulsando quando abre. */
-static void draw_exit(void)
-{
-    int open;
-    float pulse;
-
-    if (!g.level.hasExit) return;
-    open = !EXIT_REQUIRES_CLEAR || enemies_alive() == 0;
-    pulse = 0.65f + 0.35f * sinf(g.time * 5.0f);
-
-    glDisable(GL_LIGHTING);               /* cor chapada: brilha como neon */
-    if (open) glColor3f(0.1f * pulse, 0.95f * pulse, 1.0f * pulse);
-    else      glColor3f(0.25f, 0.25f, 0.30f);
-
-    glPushMatrix();
-    glTranslatef(g.level.exitPos.x, 0.1f, g.level.exitPos.y);
-    glPushMatrix();
-    glRotatef(90.0f, 1, 0, 0);            /* o anel nasce de pe (plano XY): deita no chao */
-    glutSolidTorus(0.06, 0.42, 8, 28);
-    glPopMatrix();
-    glTranslatef(0.0f, 0.55f, 0.0f);
-    glRotatef(g.time * 120.0f, 0, 1, 0);
-    glScalef(0.22f, 0.32f, 0.22f);
-    glutSolidOctahedron();
-    glPopMatrix();
-
-    glEnable(GL_LIGHTING);
-}
-
 /* ---------- texto 2D (HUD, menu e telas de fim) ---------- */
 
 /* Liga a projecao ortografica em pixels (origem embaixo a esquerda), sem luz e sem z-buffer. */
@@ -373,8 +343,6 @@ static void draw_hud(void)
     snprintf(buf, sizeof buf, "Fase %d - %s   Inimigos: %d/%d", g.levelIndex + 1,
              level_name(g.levelIndex), enemies_alive(), g.enemyCount);
     draw_text(12, h - 52, 0.8f, 0.8f, 1.0f, buf);
-    if (g.state == STATE_PLAYING && g.level.hasExit && EXIT_REQUIRES_CLEAR && enemies_alive() == 0)
-        draw_text(12, h - 78, 0.2f, 1.0f, 1.0f, "Saida aberta! Va ate o teletransporte");
 
     if (g.state == STATE_DEAD) {
         dim_screen(w, h);
@@ -428,7 +396,6 @@ void render(void)
     draw_floor();
     draw_walls();
     draw_doors();
-    draw_exit();
     draw_pickups();
     draw_enemies();
     draw_player();

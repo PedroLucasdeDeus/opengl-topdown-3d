@@ -1,13 +1,13 @@
 /* progress.c - progressao entre fases (bloco do Pedro B).
  *
  * Fluxo dos estados:
- *   MENU --(escolhe a fase)--> PLAYING --(teletransporte de saida)--> LEVEL_CLEAR --> proxima fase
- *                                  |                                       (ultima fase: WIN --> MENU)
+ *   MENU --(escolhe a fase)--> PLAYING --(mata todos os inimigos)--> LEVEL_CLEAR --> proxima fase
+ *                                  |                                     (ultima fase: WIN --> MENU)
  *                                  +--(morre)--> DEAD --(R)--> PLAYING (mesma fase)
  *
- * Para criar uma fase nova: escreva assets/levels/faseN.txt (formato no level.c, com um '>'
- * de saida) e acrescente UMA linha na tabela LEVELS abaixo. O resto (menu, ordem, vitoria
- * na ultima, testes) acompanha a tabela.
+ * Para criar uma fase nova: escreva assets/levels/faseN.txt (formato no level.c, com pelo
+ * menos um inimigo) e acrescente UMA linha na tabela LEVELS abaixo. O resto (menu, ordem,
+ * vitoria na ultima, testes) acompanha a tabela.
  */
 #include <math.h>
 #include <stdio.h>
@@ -62,20 +62,14 @@ int enemies_alive(void)
     return n;
 }
 
-/* Jogador em cima da saida: fase concluida (ou vitoria, se for a ultima). Com
- * EXIT_REQUIRES_CLEAR, a saida so funciona depois de matar todos os inimigos
- * (derrubado ainda conta como vivo: tem que ser executado). */
+/* A fase termina quando o ultimo inimigo morre (como no Hotline Miami: limpar o andar).
+ * Derrubado ainda conta como vivo: tem que ser executado. Na ultima fase vira vitoria.
+ * Fase sem nenhum inimigo nunca termina sozinha (evita concluir no primeiro quadro). */
 void progress_update(void)
 {
-    float dx, dy;
-
-    if (g.state != STATE_PLAYING || !g.level.hasExit) return;
-    if (EXIT_REQUIRES_CLEAR && enemies_alive() > 0) return;
-
-    dx = g.player.pos.x - g.level.exitPos.x;
-    dy = g.player.pos.y - g.level.exitPos.y;
-    if (dx * dx + dy * dy <= EXIT_RADIUS * EXIT_RADIUS)
-        g.state = (g.levelIndex + 1 < LEVEL_TOTAL) ? STATE_LEVEL_CLEAR : STATE_WIN;
+    if (g.state != STATE_PLAYING || g.enemyCount == 0) return;
+    if (enemies_alive() > 0) return;
+    g.state = (g.levelIndex + 1 < LEVEL_TOTAL) ? STATE_LEVEL_CLEAR : STATE_WIN;
 }
 
 static void start_run(int index)

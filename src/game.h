@@ -50,10 +50,6 @@
 #define DOOR_OPEN_SPEED  8.0f  /* open vai de 0 a 1 (e volta) em ~0.12 s */
 #define DOOR_CLOSE_DELAY 1.5f  /* tempo aberta, com a passagem livre, antes de fechar */
 
-/* ---------- Saida da fase (teletransporte) ---------- */
-#define EXIT_RADIUS          0.5f   /* distancia do centro da saida para o jogador "entrar" */
-#define EXIT_REQUIRES_CLEAR  1      /* 1 = a saida so abre com todos os inimigos mortos; 0 = sempre aberta */
-
 /* ---------- Basico ---------- */
 typedef struct { float x, y; } Vec2;
 
@@ -73,8 +69,6 @@ typedef struct {
     int      w, h;
     TileType tiles[LEVEL_MAX_H][LEVEL_MAX_W];
     Vec2     playerSpawn;
-    Vec2     exitPos;            /* teletransporte de saida ('>' no arquivo da fase) */
-    int      hasExit;
     Door     doors[MAX_DOORS];
     int      doorCount;
 } Level;
@@ -199,11 +193,11 @@ extern Game g;
 /* ---------- main.c (A) ---------- */
 void update(float dt);                  /* chama os updates abaixo conforme g.state */
 
-/* ---------- progress.c (B): lista de fases, menu, saida e transicoes de estado ---------- */
+/* ---------- progress.c (B): lista de fases, menu e transicoes de estado ---------- */
 int  level_count(void);                 /* quantas fases existem (tabela LEVELS no progress.c) */
 const char *level_name(int index);
 void game_start_level(int index);       /* carrega a fase; a pontuacao volta a g.levelStartScore */
-void progress_update(void);             /* jogador na saida aberta: fase concluida ou vitoria */
+void progress_update(void);             /* todos os inimigos mortos: fase concluida ou vitoria */
 void progress_key(unsigned char key);   /* teclas do menu e das telas de fim (nao do jogo em si) */
 int  enemies_alive(void);
 

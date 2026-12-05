@@ -22,8 +22,6 @@ static void kill_all(void)
         if (g.enemies[i].alive) entity_kill(&g.enemies[i]);
 }
 
-static void stand_on_exit(void) { g.player.pos = g.level.exitPos; }
-
 static void new_run(int index)
 {
     g.state = STATE_MENU;
@@ -43,31 +41,31 @@ int main(void)
         game_start_level(i);
         CHECK_LEVEL(g.state == STATE_PLAYING && g.levelIndex == i, i);
         CHECK_LEVEL(level_name(i)[0] != '\0', i);
-        CHECK_LEVEL(g.level.hasExit, i);
-        CHECK_LEVEL(g.enemyCount > 0, i);
-        CHECK_LEVEL(!level_is_solid(&g.level, (int)floorf(g.level.exitPos.x), (int)floorf(g.level.exitPos.y)), i);
-        /* o jogador consegue chegar na saida (a BFS trata porta como caminho) */
-        CHECK_LEVEL(find_path(&g.level, g.level.playerSpawn, g.level.exitPos, path, PATH_MAX_LEN) > 0, i);
-        /* todo inimigo e alcancavel: senao a saida nunca abriria */
+        CHECK_LEVEL(g.enemyCount > 0, i);          /* sem inimigo a fase nunca terminaria */
+        CHECK_LEVEL(!level_is_solid(&g.level, (int)floorf(g.level.playerSpawn.x),
+                                              (int)floorf(g.level.playerSpawn.y)), i);
+        /* todo inimigo e alcancavel (a BFS trata porta como caminho): senao nao da para zerar a fase */
         for (k = 0; k < g.enemyCount; k++)
             CHECK_LEVEL(find_path(&g.level, g.level.playerSpawn, g.enemies[k].start, path, PATH_MAX_LEN) > 0, i);
     }
     CHECK(strlen(level_name(-1)) == 0 && strlen(level_name(level_count())) == 0);   /* indice invalido */
 
-    /* ---------- saida: so conta com todos os inimigos mortos ---------- */
+    /* ---------- a fase termina quando morre o ultimo inimigo ---------- */
     new_run(0);
     CHECK(g.state == STATE_PLAYING && g.levelIndex == 0);
     CHECK(enemies_alive() == g.enemyCount && g.enemyCount > 0);
-    stand_on_exit();
     progress_update();
-    CHECK(g.state == STATE_PLAYING);                 /* ha inimigos vivos: saida fechada */
+    CHECK(g.state == STATE_PLAYING);                 /* todos vivos: continua */
 
-    kill_all();
-    CHECK(enemies_alive() == 0);
-    g.player.pos = g.level.playerSpawn;
+    for (i = 0; i < g.enemyCount - 1; i++) entity_kill(&g.enemies[i]);
     progress_update();
-    CHECK(g.state == STATE_PLAYING);                 /* aberta, mas o jogador esta longe */
-    stand_on_exit();
+    CHECK(g.state == STATE_PLAYING && enemies_alive() == 1);    /* falta um */
+
+    entity_stun(&g.enemies[g.enemyCount - 1]);
+    progress_update();
+    CHECK(g.state == STATE_PLAYING);                 /* derrubado ainda conta: so morre por execucao */
+
+    entity_kill(&g.enemies[g.enemyCount - 1]);
     progress_update();
     CHECK(g.state == STATE_LEVEL_CLEAR);
 
@@ -93,11 +91,17 @@ int main(void)
     new_run(level_count() - 1);
     CHECK(g.state == STATE_PLAYING && g.levelIndex == level_count() - 1);
     kill_all();
-    stand_on_exit();
     progress_update();
     CHECK(g.state == STATE_WIN);
     progress_key(13);
     CHECK(g.state == STATE_MENU);
+
+    /* ---------- fora do jogo em andamento o progresso nao age ---------- */
+    new_run(0);
+    kill_all();
+    g.state = STATE_DEAD;
+    progress_update();
+    CHECK(g.state == STATE_DEAD);                    /* morreu junto: nao vira fase concluida */
 
     /* ---------- menu ---------- */
     g.state = STATE_MENU;
