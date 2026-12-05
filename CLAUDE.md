@@ -59,9 +59,10 @@
 - 08/12: revisão, .zip e envio pela manhã.
 
 ## Como compilar (Windows)
-- Compilador: w64devkit (gcc + make portátil), instalado em `C:\Users\Pedro\tools\w64devkit` (fora do repositório). O outro Pedro pode usar o mesmo ou qualquer MinGW com `make`.
+- Compilador: w64devkit (gcc + make portátil, https://github.com/skeeto/w64devkit), fora do repositório. Os dois Pedros usam ele. Pastas em uso: `C:\Users\Pedro\tools\w64devkit` e `C:\Users\super\tools\w64devkit` (versão 2.12.0).
 - freeglut 3.8.0 compilado como biblioteca estática e versionado em `third_party/freeglut/` (sem DLL).
-- No PowerShell, na raiz do projeto: `$env:Path = "C:\Users\Pedro\tools\w64devkit\bin;$env:Path"; make run`
+- No PowerShell, na raiz do projeto (troque a pasta pela da sua máquina): `$env:Path = "C:\Users\Pedro\tools\w64devkit\bin;$env:Path"; make run`
+- Não usar o gcc do MSYS2 (`C:\msys64\ucrt64`): o link falha. A `libfreeglut_static.a` foi compilada contra a biblioteca C antiga do Windows (msvcrt) e o MSYS2 UCRT (Universal C Runtime) não tem o símbolo `_snprintf` que ela usa; o linker dele também não resolve as funções `weak` do `stubs.c`. Usar sempre o w64devkit.
 - `make test` compila e roda `tests/test_collision.c` (colisões e leitura da fase 1). Não usar o nome `near` em código C: é macro do Windows.
 - `src/stubs.c` tem funções `weak` temporárias; as definições reais (player.c, enemy_ai.c etc.) assumem sozinhas e o arquivo some quando todas existirem.
 - Em `game.h`, não usar o nome `MAX_PATH` (conflita com o Windows); o do caminho da BFS é `PATH_MAX_LEN`.
