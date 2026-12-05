@@ -27,7 +27,7 @@ static void run(float seconds)
 
 static void reset(void)
 {
-    level_load(&g.level, "assets/levels/fase1.txt");
+    level_load(&g.level, "tests/fixtures/fase_teste.txt");
     memset(&g.player, 0, sizeof g.player);
     memset(g.bullets, 0, sizeof g.bullets);
     g.player.pos = g.level.playerSpawn;

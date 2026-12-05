@@ -16,7 +16,7 @@ int main(void)
     Level *lv = &g.level;
     Vec2 a, b, p;
 
-    if (!level_load(lv, "assets/levels/fase1.txt")) { printf("nao carregou a fase\n"); return 1; }
+    if (!level_load(lv, "tests/fixtures/fase_teste.txt")) { printf("nao carregou a fase\n"); return 1; }
 
     /* circulo x circulo */
     a.x = 0; a.y = 0; b.x = 1.0f; b.y = 0;

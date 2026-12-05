@@ -45,8 +45,15 @@ int main(void)
         CHECK_LEVEL(!level_is_solid(&g.level, (int)floorf(g.level.playerSpawn.x),
                                               (int)floorf(g.level.playerSpawn.y)), i);
         /* todo inimigo e alcancavel (a BFS trata porta como caminho): senao nao da para zerar a fase */
-        for (k = 0; k < g.enemyCount; k++)
+        for (k = 0; k < g.enemyCount; k++) {
             CHECK_LEVEL(find_path(&g.level, g.level.playerSpawn, g.enemies[k].start, path, PATH_MAX_LEN) > 0, i);
+            /* e o destino da rota de patrulha tambem (senao o inimigo ficaria preso ao ir e voltar) */
+            CHECK_LEVEL(find_path(&g.level, g.enemies[k].start, g.enemies[k].goal, path, PATH_MAX_LEN) > 0, i);
+        }
+        /* toda arma no chao e alcancavel */
+        for (k = 0; k < g.pickupCount; k++)
+            CHECK_LEVEL(find_path(&g.level, g.level.playerSpawn, g.pickups[k].pos, path, PATH_MAX_LEN) > 0, i);
+        CHECK_LEVEL(g.pickupCount > 0, i);         /* o jogador comeca desarmado: precisa de arma no mapa */
     }
     CHECK(strlen(level_name(-1)) == 0 && strlen(level_name(level_count())) == 0);   /* indice invalido */
 

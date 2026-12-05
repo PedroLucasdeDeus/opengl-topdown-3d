@@ -234,7 +234,7 @@ void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
             if (!b) break;
             b->owner = owner_index(who);
             b->delay = wi->delays ? wi->delays[k] : 0.0f;   /* > 0: sai depois (bullets_update) */
-            b->end = raycast_level(&g.level, who->pos, d, RAY_MAX_DIST);
+            b->end = raycast_shot(&g.level, who->pos, d, RAY_MAX_DIST);
             b->vel.x = d.x * BULLET_SPEED;
             b->vel.y = d.y * BULLET_SPEED;
         }
@@ -354,7 +354,7 @@ void bullets_update(float dt)
                 Vec2 dir = { cosf(b->angle), sinf(b->angle) };
                 if (!is_hittable(o)) { b->alive = 0; continue; }
                 b->origin = b->pos = o->pos;
-                b->end = raycast_level(&g.level, o->pos, dir, RAY_MAX_DIST);
+                b->end = raycast_shot(&g.level, o->pos, dir, RAY_MAX_DIST);
             }
         }
 

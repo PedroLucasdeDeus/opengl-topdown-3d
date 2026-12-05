@@ -20,9 +20,9 @@ typedef struct {
 } LevelInfo;
 
 static const LevelInfo LEVELS[] = {
-    { "assets/levels/fase1.txt", "Primeiro andar" },
-    { "assets/levels/fase2.txt", "Corredores" },
-    { "assets/levels/fase3.txt", "Ultimo andar" },
+    { "assets/levels/fase1.txt", "Casa" },
+    { "assets/levels/fase2.txt", "Restaurante" },
+    { "assets/levels/fase3.txt", "Boate" },
 };
 #define LEVEL_TOTAL ((int)(sizeof LEVELS / sizeof LEVELS[0]))
 

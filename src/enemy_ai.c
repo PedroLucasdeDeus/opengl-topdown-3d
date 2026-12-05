@@ -36,13 +36,14 @@ static float dist(Vec2 a, Vec2 b)
 
 /* ---------- busca em largura (BFS) ---------- */
 
-/* Celula por onde o inimigo pode andar: dentro do mapa e nao e parede. Porta conta como
- * caminho mesmo fechada, porque o inimigo a empurra ao encostar (door.c). A visao e o
- * atalho continuam usando line_of_sight, que e barrada pela porta fechada. */
+/* Celula por onde o inimigo pode andar: dentro do mapa e nao e parede nem movel (o inimigo
+ * contorna). Porta conta como caminho mesmo fechada, porque o inimigo a empurra ao encostar
+ * (door.c). O atalho (clear_path) usa line_clear, que e barrada pela porta fechada e por
+ * movel; a visao usa line_of_sight, que o movel baixo nao barra. */
 static int walkable(const Level *lv, int tx, int ty)
 {
     if (tx < 0 || ty < 0 || tx >= lv->w || ty >= lv->h) return 0;
-    return lv->tiles[ty][tx] != TILE_WALL;
+    return lv->tiles[ty][tx] != TILE_WALL && lv->tiles[ty][tx] != TILE_PROP;
 }
 
 /* Menor caminho entre duas celulas andando nas 4 direcoes. Devolve quantos pontos escreveu
@@ -134,8 +135,8 @@ static int clear_path(Vec2 a, Vec2 b, float r)
     n.y =  (b.x - a.x) / len * r;
     a1.x = a.x + n.x; a1.y = a.y + n.y; b1.x = b.x + n.x; b1.y = b.y + n.y;
     a2.x = a.x - n.x; a2.y = a.y - n.y; b2.x = b.x - n.x; b2.y = b.y - n.y;
-    return line_of_sight(&g.level, a, b) &&
-           line_of_sight(&g.level, a1, b1) && line_of_sight(&g.level, a2, b2);
+    return line_clear(&g.level, a, b) &&
+           line_clear(&g.level, a1, b1) && line_clear(&g.level, a2, b2);
 }
 
 /* Anda um passo em direcao a 'target' seguindo o caminho da BFS. Devolve 1 ao chegar. */
