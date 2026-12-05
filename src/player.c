@@ -12,7 +12,6 @@
 #include "game.h"
 
 #define PLAYER_SPEED   4.0f
-#define PICKUP_RADIUS  0.5f   /* distancia para pegar uma arma do chao */
 
 /* Botoes de "um toque": age so no quadro em que o botao desce, nao enquanto segura. */
 static int prevRight = 0, prevSpace = 0;

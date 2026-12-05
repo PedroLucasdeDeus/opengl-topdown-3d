@@ -120,6 +120,7 @@ static void weapon_color(WeaponType w)
     case WEAPON_BAT:     glColor3f(0.65f, 0.42f, 0.20f); break;
     case WEAPON_PISTOL:  glColor3f(0.75f, 0.75f, 0.80f); break;
     case WEAPON_SHOTGUN: glColor3f(0.70f, 0.15f, 0.10f); break;
+    case WEAPON_RIFLE:   glColor3f(0.20f, 0.45f, 0.20f); break;
     default:             glColor3f(1.0f, 0.85f, 0.70f);  break;
     }
 }
@@ -252,6 +253,7 @@ static const char *weapon_name(WeaponType w)
     case WEAPON_BAT:     return "Taco";
     case WEAPON_PISTOL:  return "Pistola";
     case WEAPON_SHOTGUN: return "Escopeta";
+    case WEAPON_RIFLE:   return "Rifle";
     default:             return "Punhos";
     }
 }
@@ -263,7 +265,7 @@ static void draw_hud(void)
     int w = glutGet(GLUT_WINDOW_WIDTH), h = glutGet(GLUT_WINDOW_HEIGHT);
     const Entity *pl = &g.player;
 
-    if (pl->weapon == WEAPON_PISTOL || pl->weapon == WEAPON_SHOTGUN)
+    if (weapon_is_ranged(pl->weapon))
         snprintf(buf, sizeof buf, "Arma: %s (%d)   Pontos: %d", weapon_name(pl->weapon), pl->ammo, g.score);
     else
         snprintf(buf, sizeof buf, "Arma: %s   Pontos: %d", weapon_name(pl->weapon), g.score);

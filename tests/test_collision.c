@@ -31,7 +31,7 @@ int main(void)
     lv->doors[0].open = 1.0f;
     CHECK(!level_is_solid(lv, lv->doors[0].tx, lv->doors[0].ty));
     lv->doors[0].open = 0.0f;
-    CHECK(g.enemyCount == 3 && g.pickupCount == 2);
+    CHECK(g.enemyCount == 3 && g.pickupCount == 5);    /* 4 armas na primeira sala + pistola */
     CHECK(close_to(lv->playerSpawn.x, 1.5f) && close_to(lv->playerSpawn.y, 1.5f));
 
     /* parede da esquerda (coluna 0) empurra para x >= 1 + raio */

@@ -2,7 +2,7 @@
  *
  * Formato:
  *   #  parede        .  chao          +  porta        @  jogador
- *   1/2/3  arma no chao (taco / pistola / escopeta)
+ *   1/2/3/4  arma no chao (taco / pistola / escopeta / rifle)
  *   A-Z  inimigo; a mesma letra minuscula marca o destino da patrulha dele
  *        (sem destino, o inimigo fica de guarda)
  *   ---  separa o mapa da lista de armas dos inimigos, uma por linha: "A pistola"
@@ -40,13 +40,15 @@ static WeaponType weapon_from_name(const char *s)
 {
     if (strncmp(s, "pistola", 7) == 0)  return WEAPON_PISTOL;
     if (strncmp(s, "escopeta", 8) == 0) return WEAPON_SHOTGUN;
+    if (strncmp(s, "rifle", 5) == 0)    return WEAPON_RIFLE;
     return WEAPON_BAT;
 }
 
 static int weapon_ammo(WeaponType w)
 {
-    if (w == WEAPON_PISTOL)  return 12;
-    if (w == WEAPON_SHOTGUN) return 6;
+    if (w == WEAPON_PISTOL)  return PISTOL_AMMO;
+    if (w == WEAPON_SHOTGUN) return SHOTGUN_AMMO;
+    if (w == WEAPON_RIFLE)   return RIFLE_AMMO;
     return 0;
 }
 
@@ -144,7 +146,7 @@ int level_load(Level *lv, const char *path)
             } else if (c == '@') {
                 lv->playerSpawn = p;
                 hasPlayer = 1;
-            } else if (c >= '1' && c <= '3') {
+            } else if (c >= '1' && c <= '4') {
                 spawn_pickup(p, (WeaponType)(WEAPON_BAT + (c - '1')));
             } else if (c >= 'A' && c <= 'Z') {
                 spawn_enemy(p, c - 'A', enemyOfLetter);
