@@ -6,7 +6,6 @@
 #include "game.h"
 
 Game g;
-void make_noise(Vec2 pos) { (void)pos; }
 
 static int failures = 0;
 
@@ -21,6 +20,17 @@ static void run(float seconds)
         player_update(1.0f / 60);
         bullets_update(1.0f / 60);
         for (i = 0; i < g.enemyCount; i++) stun_update(&g.enemies[i], 1.0f / 60);
+    }
+}
+
+/* Com a IA de verdade (enemy_ai.c): os inimigos andam e empurram portas. */
+static void run_ai(float seconds)
+{
+    float t;
+    for (t = 0; t < seconds; t += 1.0f / 60) {
+        doors_update(1.0f / 60);
+        enemies_update(1.0f / 60);
+        bullets_update(1.0f / 60);
     }
 }
 
@@ -103,6 +113,21 @@ int main(void)
         Vec2 o = { 6.5f, 3.5f }, dir = { 1, 0 }, h;
         h = raycast_level(&g.level, o, dir, 60);
         CHECK(fabsf(h.x - 7.0f) < 0.01f);
+    }
+
+    /* IA: inimigo alertado acha caminho pela porta fechada, empurra e atravessa */
+    reset();
+    level_load(&g.level, "assets/levels/fase1.txt");       /* inimigos de volta ao lugar */
+    g.player.pos = g.level.playerSpawn;
+    e = &g.enemies[0];                                     /* A, sala da direita, (11.5, 2.5) */
+    g.enemies[1].alive = g.enemies[2].alive = 0;           /* so A neste teste */
+    {
+        Vec2 path[PATH_MAX_LEN], target = { 6.5f, 2.5f };
+        CHECK(find_path(&g.level, e->pos, target, path, PATH_MAX_LEN) > 0);
+        make_noise(target);                                /* barulho do outro lado da porta (7,3) */
+        CHECK(e->state == AI_CHASE);
+        run_ai(4.0f);
+        CHECK(e->pos.x < 7.0f);                            /* atravessou para a sala da esquerda */
     }
 
     if (failures == 0) printf("testes de portas passaram\n");

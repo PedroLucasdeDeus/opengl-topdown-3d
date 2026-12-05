@@ -34,10 +34,19 @@ static float dist(Vec2 a, Vec2 b)
 
 /* ---------- busca em largura (BFS) ---------- */
 
+/* Celula por onde o inimigo pode andar: dentro do mapa e nao e parede. Porta conta como
+ * caminho mesmo fechada, porque o inimigo a empurra ao encostar (door.c). A visao e o
+ * atalho continuam usando line_of_sight, que e barrada pela porta fechada. */
+static int walkable(const Level *lv, int tx, int ty)
+{
+    if (tx < 0 || ty < 0 || tx >= lv->w || ty >= lv->h) return 0;
+    return lv->tiles[ty][tx] != TILE_WALL;
+}
+
 /* Menor caminho entre duas celulas andando nas 4 direcoes. Devolve quantos pontos escreveu
  * em out: o centro de cada celula do caminho (sem a celula de partida) e, no ultimo, o
- * ponto 'to' exato. Devolve 0 se nao ha caminho (inclusive por porta fechada) ou se ele
- * nao cabe em maxLen. */
+ * ponto 'to' exato. Devolve 0 se nao ha caminho ou se ele nao cabe em maxLen.
+ * Portas contam como caminho (ver walkable). */
 int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
 {
     static int parent[LEVEL_MAX_W * LEVEL_MAX_H];
@@ -49,7 +58,7 @@ int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
     int tx = (int)floorf(to.x),   ty = (int)floorf(to.y);
     int head = 0, tail = 0, i, n, cur;
 
-    if (level_is_solid(lv, sx, sy) || level_is_solid(lv, tx, ty)) return 0;
+    if (!walkable(lv, sx, sy) || !walkable(lv, tx, ty)) return 0;
     if (sx == tx && sy == ty) {
         if (maxLen < 1) return 0;
         out[0] = to;
@@ -64,7 +73,7 @@ int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
         int c = queue[head++], cx = c % w, cy = c / w;
         for (i = 0; i < 4; i++) {
             int nx = cx + DX[i], ny = cy + DY[i];
-            if (level_is_solid(lv, nx, ny) || parent[ny * w + nx] >= 0) continue;
+            if (!walkable(lv, nx, ny) || parent[ny * w + nx] >= 0) continue;
             parent[ny * w + nx] = c;
             queue[tail++] = ny * w + nx;
         }
