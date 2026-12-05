@@ -1,8 +1,8 @@
 /*
  * game.h - contratos compartilhados entre os dois blocos do projeto.
  *
- * Pedro A (Mundo e Visual): main.c, level.c, render.c
- * Pedro B (Gameplay e IA):  player.c, weapon.c, door.c, enemy_ai.c, collision.c
+ * Pedro A (Mundo e Visual): main.c, level.c, render.c, scenery.c
+ * Pedro B (Gameplay e IA):  player.c, weapon.c, door.c, enemy_ai.c, collision.c, progress.c
  *
  * Convencoes:
  *  - O jogo acontece no plano do chao: Vec2.x = X do OpenGL, Vec2.y = Z do OpenGL.
@@ -54,7 +54,30 @@
 typedef struct { float x, y; } Vec2;
 
 /* ---------- Fase ---------- */
-typedef enum { TILE_FLOOR, TILE_WALL, TILE_DOOR } TileType;
+typedef enum { TILE_FLOOR, TILE_WALL, TILE_DOOR, TILE_PROP } TileType;   /* PROP = movel */
+
+/* ---------- Cenario: pisos e moveis (tabelas no scenery.c) ----------
+ * O piso de cada celula e o movel que esta nela vem do arquivo da fase (um caractere cada).
+ * Por enquanto o desenho e so cor e caixa; textura e modelo .OBJ entram preenchendo os
+ * campos 'texture' e 'model' das tabelas, sem mexer no formato nem na logica. */
+typedef struct {
+    char        glyph;            /* caractere no arquivo da fase */
+    const char *name;
+    float       colorA[3];        /* o piso e um xadrez de duas cores (cor de teste da textura) */
+    float       colorB[3];
+    const char *texture;          /* futuro: arquivo da textura (NULL = so cor) */
+} FloorInfo;
+
+typedef struct {
+    char        glyph;            /* caractere (minusculo) no arquivo da fase */
+    const char *name;
+    int         tall;             /* 1 = alto: bloqueia movimento, tiros e visao como parede;
+                                     0 = baixo: so bloqueia o movimento (tiro e visao passam) */
+    float       height;           /* altura da caixa de teste */
+    float       size;             /* lado da base da caixa, ate 1.0 (a celula) */
+    float       color[3];
+    const char *model;            /* futuro: arquivo .obj (NULL = caixa) */
+} PropInfo;
 
 typedef struct {
     int   tx, ty;        /* celula da porta */
@@ -68,6 +91,8 @@ typedef struct {
 typedef struct {
     int      w, h;
     TileType tiles[LEVEL_MAX_H][LEVEL_MAX_W];
+    unsigned char floorKind[LEVEL_MAX_H][LEVEL_MAX_W];  /* indice na tabela de pisos (scenery.c) */
+    unsigned char propKind[LEVEL_MAX_H][LEVEL_MAX_W];   /* indice na tabela de moveis; so vale em TILE_PROP */
     Vec2     playerSpawn;
     Door     doors[MAX_DOORS];
     int      doorCount;
@@ -178,6 +203,8 @@ typedef struct {
 
     int       score, combo;
     float     comboTimer;
+    int       levelStartScore; /* pontos ao comecar a fase: reiniciar (R) volta a este valor */
+    int       menuSel;         /* fase destacada no menu (0 = primeira) */
 
     int       modifier;        /* gancho da mecanica criativa (0 = nenhuma) */
     int       showShotLines;   /* desenha a reta de cada tiro (tecla T liga/desliga) */
@@ -190,12 +217,28 @@ extern Game g;
 
 /* ---------- main.c (A) ---------- */
 void update(float dt);                  /* chama os updates abaixo conforme g.state */
-void game_start_level(int index);
+
+/* ---------- progress.c (B): lista de fases, menu e transicoes de estado ---------- */
+int  level_count(void);                 /* quantas fases existem (tabela LEVELS no progress.c) */
+const char *level_name(int index);
+void game_start_level(int index);       /* carrega a fase; a pontuacao volta a g.levelStartScore */
+void progress_update(void);             /* todos os inimigos mortos: fase concluida ou vitoria */
+void progress_key(unsigned char key);   /* teclas do menu e das telas de fim (nao do jogo em si) */
+int  enemies_alive(void);
 
 /* ---------- level.c (A) ---------- */
 int  level_load(Level *lv, const char *path);  /* 1 = ok; tambem cria inimigos e itens em g */
-int  level_is_solid(const Level *lv, int tx, int ty);
+int  level_is_solid(const Level *lv, int tx, int ty);       /* bloqueia o movimento (parede, porta fechada, movel) */
+int  level_blocks_sight(const Level *lv, int tx, int ty);   /* bloqueia tiro e visao (nao: movel baixo) */
 Vec2 tile_center(int tx, int ty);
+
+/* ---------- scenery.c (A): tabelas de pisos e moveis ---------- */
+int  floor_count(void);
+const FloorInfo *floor_info(int kind);
+int  floor_from_glyph(char c);          /* indice do piso, ou -1 se o caractere nao e piso */
+int  prop_count(void);
+const PropInfo *prop_info(int kind);
+int  prop_from_glyph(char c);           /* indice do movel, ou -1 se o caractere nao e movel */
 
 /* ---------- render.c (A) ---------- */
 void render_init(void);
@@ -229,8 +272,10 @@ int  find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen); /* B
 /* ---------- collision.c (B) ---------- */
 int  circle_vs_circle(Vec2 a, float ra, Vec2 b, float rb);
 void resolve_circle_level(Vec2 *pos, float r, const Level *lv);  /* empurra para fora das paredes */
-int  line_of_sight(const Level *lv, Vec2 a, Vec2 b);             /* 1 = nada no caminho */
-Vec2 raycast_level(const Level *lv, Vec2 a, Vec2 dir, float maxDist); /* ponto onde a reta bate na parede */
+int  line_of_sight(const Level *lv, Vec2 a, Vec2 b);             /* 1 = nada barra a VISAO (movel baixo nao barra) */
+int  line_clear(const Level *lv, Vec2 a, Vec2 b);                /* 1 = nada barra o MOVIMENTO (movel barra) */
+Vec2 raycast_level(const Level *lv, Vec2 a, Vec2 dir, float maxDist); /* ponto onde a reta bate em algo solido (movimento) */
+Vec2 raycast_shot(const Level *lv, Vec2 a, Vec2 dir, float maxDist);  /* idem para tiros: passa por cima de movel baixo */
 int  rect_vs_circle(Vec2 center, float angle, float halfLen, float halfWid, Vec2 p, float r);
 
 #endif

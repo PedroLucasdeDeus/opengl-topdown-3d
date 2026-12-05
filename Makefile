@@ -17,14 +17,18 @@ run: $(TARGET)
 	./$(TARGET)
 
 test:
-	$(CC) $(CFLAGS) -o tests/test_collision.exe tests/test_collision.c src/collision.c src/level.c -lm
+	$(CC) $(CFLAGS) -o tests/test_collision.exe tests/test_collision.c src/collision.c src/level.c src/scenery.c -lm
 	./tests/test_collision.exe
-	$(CC) $(CFLAGS) -o tests/test_weapon.exe tests/test_weapon.c src/weapon.c src/player.c src/collision.c src/level.c -lm
+	$(CC) $(CFLAGS) -o tests/test_weapon.exe tests/test_weapon.c src/weapon.c src/player.c src/collision.c src/level.c src/scenery.c -lm
 	./tests/test_weapon.exe
-	$(CC) $(CFLAGS) -o tests/test_ai.exe tests/test_ai.c src/enemy_ai.c src/weapon.c src/collision.c src/level.c -lm
+	$(CC) $(CFLAGS) -o tests/test_ai.exe tests/test_ai.c src/enemy_ai.c src/weapon.c src/collision.c src/level.c src/scenery.c -lm
 	./tests/test_ai.exe
-	$(CC) $(CFLAGS) -o tests/test_door.exe tests/test_door.c src/door.c src/enemy_ai.c src/weapon.c src/player.c src/collision.c src/level.c -lm
+	$(CC) $(CFLAGS) -o tests/test_door.exe tests/test_door.c src/door.c src/enemy_ai.c src/weapon.c src/player.c src/collision.c src/level.c src/scenery.c -lm
 	./tests/test_door.exe
+	$(CC) $(CFLAGS) -o tests/test_levels.exe tests/test_levels.c src/progress.c src/enemy_ai.c src/weapon.c src/collision.c src/level.c src/scenery.c -lm
+	./tests/test_levels.exe
+	$(CC) $(CFLAGS) -o tests/test_scenery.exe tests/test_scenery.c src/enemy_ai.c src/weapon.c src/collision.c src/level.c src/scenery.c -lm
+	./tests/test_scenery.exe
 
 clean:
 	rm -f src/*.o $(TARGET)

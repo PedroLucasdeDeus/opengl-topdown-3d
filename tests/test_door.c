@@ -37,7 +37,7 @@ static void run_ai(float seconds)
 static Door *reset(void)
 {
     int i;
-    level_load(&g.level, "assets/levels/fase1.txt");
+    level_load(&g.level, "tests/fixtures/fase_teste.txt");
     memset(&g.player, 0, sizeof g.player);
     memset(g.bullets, 0, sizeof g.bullets);
     memset(&g.input, 0, sizeof g.input);
@@ -117,7 +117,7 @@ int main(void)
 
     /* IA: inimigo alertado acha caminho pela porta fechada, empurra e atravessa */
     reset();
-    level_load(&g.level, "assets/levels/fase1.txt");       /* inimigos de volta ao lugar */
+    level_load(&g.level, "tests/fixtures/fase_teste.txt");       /* inimigos de volta ao lugar */
     g.player.pos = g.level.playerSpawn;
     e = &g.enemies[0];                                     /* A, sala da direita, (11.5, 2.5) */
     g.enemies[1].alive = g.enemies[2].alive = 0;           /* so A neste teste */

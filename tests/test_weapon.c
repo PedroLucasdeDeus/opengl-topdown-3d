@@ -31,7 +31,7 @@ static void run(float seconds)
 static void reset(void)
 {
     int i;
-    level_load(&g.level, "assets/levels/fase1.txt");
+    level_load(&g.level, "tests/fixtures/fase_teste.txt");
     memset(&g.player, 0, sizeof g.player);
     memset(g.bullets, 0, sizeof g.bullets);
     memset(&g.input, 0, sizeof g.input);
@@ -210,7 +210,7 @@ int main(void)
             Vec2 click = g.player.pos;
             int released = 1, fromHere = 0;
             g.input.keys['s'] = 1;                               /* anda para baixo enquanto espera */
-            run(0.35f);
+            run(0.12f);                                          /* maior atraso da escopeta: 0.09 s (SHOTGUN_DELAY) */
             g.input.keys['s'] = 0;
             for (i = 0; i < MAX_BULLETS; i++) {
                 Bullet *b = &g.bullets[i];

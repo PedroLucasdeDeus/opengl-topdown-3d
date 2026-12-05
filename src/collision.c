@@ -63,10 +63,17 @@ void resolve_circle_level(Vec2 *pos, float r, const Level *lv)
     }
 }
 
+/* Movel baixo barra o movimento mas nao a visao nem o tiro: 'sight' = 1 usa o criterio da
+ * visao (level_blocks_sight), 0 usa o do movimento (level_is_solid). */
+static int blocked(const Level *lv, int tx, int ty, int sight)
+{
+    return sight ? level_blocks_sight(lv, tx, ty) : level_is_solid(lv, tx, ty);
+}
+
 /* Algoritmo de Amanatides e Woo: anda de celula em celula ao longo do segmento a->b.
  * tMaxX/tMaxY = parametro t (0..1) em que o raio cruza a proxima linha vertical/horizontal;
  * tDeltaX/tDeltaY = quanto t aumenta ao atravessar uma celula inteira. */
-int line_of_sight(const Level *lv, Vec2 a, Vec2 b)
+static int trace(const Level *lv, Vec2 a, Vec2 b, int sight)
 {
     int tx = (int)floorf(a.x), ty = (int)floorf(a.y);
     int endX = (int)floorf(b.x), endY = (int)floorf(b.y);
@@ -79,21 +86,24 @@ int line_of_sight(const Level *lv, Vec2 a, Vec2 b)
     float tMaxY = dy != 0 ? ((dy > 0 ? ty + 1.0f - a.y : a.y - ty) * tDeltaY) : big;
 
     for (;;) {
-        if (level_is_solid(lv, tx, ty)) return 0;
+        if (blocked(lv, tx, ty, sight)) return 0;
         if (tx == endX && ty == endY) return 1;
         if (tMaxX < tMaxY) { tx += stepX; tMaxX += tDeltaX; }
         else               { ty += stepY; tMaxY += tDeltaY; }
         if (tMaxX > 1.0f && tMaxY > 1.0f && !(tx == endX && ty == endY)) {
             /* passou do fim do segmento sem chegar na celula final (erro de arredondamento) */
-            return !level_is_solid(lv, endX, endY);
+            return !blocked(lv, endX, endY, sight);
         }
     }
 }
 
+int line_of_sight(const Level *lv, Vec2 a, Vec2 b) { return trace(lv, a, b, 1); }
+int line_clear(const Level *lv, Vec2 a, Vec2 b)    { return trace(lv, a, b, 0); }
+
 /* Reta do disparo: parte de a na direcao dir (unitaria) e para na primeira celula solida.
  * Mesmo DDA do line_of_sight, mas como dir e unitaria, t ja e a distancia percorrida:
  * o ponto de impacto e a + dir * t, exatamente na borda da celula atingida. */
-Vec2 raycast_level(const Level *lv, Vec2 a, Vec2 dir, float maxDist)
+static Vec2 cast(const Level *lv, Vec2 a, Vec2 dir, float maxDist, int sight)
 {
     int tx = (int)floorf(a.x), ty = (int)floorf(a.y);
     int stepX = dir.x > 0 ? 1 : -1, stepY = dir.y > 0 ? 1 : -1;
@@ -105,19 +115,22 @@ Vec2 raycast_level(const Level *lv, Vec2 a, Vec2 dir, float maxDist)
     float t = maxDist;
     Vec2 hit;
 
-    if (level_is_solid(lv, tx, ty)) return a;   /* ja comeca dentro da parede */
+    if (blocked(lv, tx, ty, sight)) return a;   /* ja comeca dentro da parede */
 
     for (;;) {
         float tNext;
         if (tMaxX < tMaxY) { tNext = tMaxX; tx += stepX; tMaxX += tDeltaX; }
         else               { tNext = tMaxY; ty += stepY; tMaxY += tDeltaY; }
         if (tNext >= maxDist) break;
-        if (level_is_solid(lv, tx, ty)) { t = tNext; break; }
+        if (blocked(lv, tx, ty, sight)) { t = tNext; break; }
     }
     hit.x = a.x + dir.x * t;
     hit.y = a.y + dir.y * t;
     return hit;
 }
+
+Vec2 raycast_level(const Level *lv, Vec2 a, Vec2 dir, float maxDist) { return cast(lv, a, dir, maxDist, 0); }
+Vec2 raycast_shot(const Level *lv, Vec2 a, Vec2 dir, float maxDist)  { return cast(lv, a, dir, maxDist, 1); }
 
 /* Retangulo girado x circulo (hitbox corpo a corpo x corpo da entidade).
  * Leva o centro do circulo para o sistema do retangulo (desfaz a rotacao): eixo "l" na
