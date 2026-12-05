@@ -85,7 +85,7 @@ int main(void)
     /* ---------- patrulha: ida e volta ---------- */
     reset();
     A = &g.enemies[0];
-    run(4.0f);                                       /* 6 unidades a 2.0/s: chegou em ~3 s e ja voltou o alvo */
+    run(2.8f);                                       /* 6 unidades a 2.4/s: chegou em ~2.5 s e ja voltou o alvo */
     CHECK(A->state == AI_PATROL && A->goingToGoal == 0);
     CHECK(A->pos.x > 15.0f);
     run(3.0f);
@@ -111,6 +111,29 @@ int main(void)
     g.player.pos = pt(5.5f, 7.5f);                   /* mesma sala, 2 de distancia */
     run(1.5f);
     CHECK(!g.player.alive);
+
+    /* ---------- corpo a corpo golpeia no instante em que acertaria, sem tempo de reacao ---------- */
+    reset();
+    g.player.pos = pt(4.6f, 7.5f);                   /* B (taco) em (3.5, 7.5): 1.1 de distancia */
+    run(1.0f / 30 * 2);                              /* dois quadros: bem menos que os 0.35 s de reacao */
+    CHECK(!g.player.alive);
+
+    /* ---------- melee_would_hit: mesma hitbox do golpe ---------- */
+    reset();
+    {
+        Entity who, victim;
+        memset(&who, 0, sizeof who);
+        memset(&victim, 0, sizeof victim);
+        who.pos = pt(3.5f, 1.5f);    who.radius = 0.35f;    who.alive = 1;
+        victim.radius = 0.35f;       victim.alive = 1;
+        victim.pos = pt(4.6f, 1.5f);
+        CHECK(melee_would_hit(&who, victim.pos, &victim));     /* alcance ~1.2 */
+        victim.pos = pt(4.8f, 1.5f);
+        CHECK(!melee_would_hit(&who, victim.pos, &victim));    /* longe demais */
+        victim.pos = pt(4.6f, 1.5f);
+        entity_stun(&victim);
+        CHECK(!melee_would_hit(&who, victim.pos, &victim));    /* derrubado nao e alvo */
+    }
 
     /* ---------- perde o jogador: persegue por ~3 s e volta a patrulhar ---------- */
     reset();

@@ -191,6 +191,7 @@ void doors_update(float dt);            /* empurrar abre, o giro atordoa, fecha 
 void bullets_update(float dt);          /* move balas e armas arremessadas, aplica acertos */
 void weapon_attack(Entity *who, Vec2 target, int fromPlayer);  /* atira ou bate com a arma atual */
 void weapon_throw(Entity *who, Vec2 target, int fromPlayer);   /* arremessa a arma atual (punho nao) */
+int  melee_would_hit(const Entity *who, Vec2 target, const Entity *victim); /* golpe agora acertaria? */
 int  is_hittable(const Entity *e);      /* vivo e de pe: derrubado so morre por execucao */
 void entity_stun(Entity *e);
 void entity_kill(Entity *e);

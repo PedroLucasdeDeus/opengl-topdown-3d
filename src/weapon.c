@@ -120,6 +120,29 @@ void stun_update(Entity *e, float dt)
 
 /* ---------- ataques ---------- */
 
+/* Centro da hitbox corpo a corpo: colado na frente do corpo, na direcao dir. Se houver
+ * parede antes, recua para a frente do retangulo encostar nela (nao bate atraves da parede).
+ * Usado pelo golpe de verdade e pelo melee_would_hit: os dois nunca divergem. */
+static Vec2 melee_center(const Entity *who, Vec2 dir)
+{
+    float reach = who->radius + MELEE_HALF_LEN;
+    Vec2 wall = raycast_level(&g.level, who->pos, dir, reach + MELEE_HALF_LEN);
+    float room = dist(who->pos, wall) - MELEE_HALF_LEN;
+    Vec2 c;
+    if (room < reach) reach = room > 0 ? room : 0;
+    c.x = who->pos.x + dir.x * reach;
+    c.y = who->pos.y + dir.y * reach;
+    return c;
+}
+
+int melee_would_hit(const Entity *who, Vec2 target, const Entity *victim)
+{
+    Vec2 dir = aim_dir(who->pos, target, who->angle);
+    return is_hittable(victim) &&
+           rect_vs_circle(melee_center(who, dir), atan2f(dir.y, dir.x),
+                          MELEE_HALF_LEN, MELEE_HALF_WID, victim->pos, victim->radius);
+}
+
 void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
 {
     Vec2 dir;
@@ -130,18 +153,10 @@ void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
     who->angle = atan2f(dir.y, dir.x);
 
     if (is_melee(who->weapon)) {
-        /* centro do retangulo: colado na frente do corpo. Se houver parede antes,
-         * recua para a frente do retangulo encostar nela (nao bate atraves da parede). */
-        float reach = who->radius + MELEE_HALF_LEN;
-        Vec2 wall = raycast_level(&g.level, who->pos, dir, reach + MELEE_HALF_LEN);
-        float room = dist(who->pos, wall) - MELEE_HALF_LEN;
-        if (room < reach) reach = room > 0 ? room : 0;
-
         b = new_bullet(fromPlayer, SHOT_MELEE,
                        who->weapon == WEAPON_NONE ? EFFECT_STUN : EFFECT_KILL, who->pos, dir);
         if (!b) return;
-        b->pos.x = who->pos.x + dir.x * reach;
-        b->pos.y = who->pos.y + dir.y * reach;
+        b->pos = melee_center(who, dir);
         b->end = b->pos;
         b->timer = MELEE_TIME;
     } else {
