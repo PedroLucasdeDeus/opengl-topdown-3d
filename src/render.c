@@ -55,8 +55,9 @@ static void draw_floor(void)
     int x, z;
     glNormal3f(0, 1, 0);
     glBegin(GL_QUADS);
-    for (z = -10; z < 30; z++) {
-        for (x = -10; x < 30; x++) {
+    for (z = 0; z < g.level.h; z++) {
+        for (x = 0; x < g.level.w; x++) {
+            if (g.level.tiles[z][x] == TILE_WALL) continue;
             if ((x + z) & 1) glColor3f(0.16f, 0.12f, 0.24f);
             else             glColor3f(0.10f, 0.08f, 0.16f);
             glVertex3f((float)x,     0, (float)z);
@@ -66,6 +67,65 @@ static void draw_floor(void)
         }
     }
     glEnd();
+}
+
+/* Caixa com centro em (cx, cz), base no chao, tamanhos sx/sy/sz. */
+static void draw_box(float cx, float cz, float sx, float sy, float sz)
+{
+    glPushMatrix();
+    glTranslatef(cx, sy / 2, cz);
+    glScalef(sx, sy, sz);
+    glutSolidCube(1.0);
+    glPopMatrix();
+}
+
+static void draw_walls(void)
+{
+    int x, z;
+    glColor3f(0.30f, 0.18f, 0.48f);
+    for (z = 0; z < g.level.h; z++)
+        for (x = 0; x < g.level.w; x++)
+            if (g.level.tiles[z][x] == TILE_WALL)
+                draw_box(x + 0.5f, z + 0.5f, 1.0f, 1.6f, 1.0f);
+}
+
+static void draw_doors(void)
+{
+    int i;
+    glColor3f(0.0f, 0.85f, 0.95f);
+    for (i = 0; i < g.level.doorCount; i++) {
+        const Door *d = &g.level.doors[i];
+        float cx = d->tx + 0.5f, cz = d->ty + 0.5f;
+        if (d->open >= 0.5f) continue;     /* porta aberta: so um vao (animacao vem depois) */
+        if (d->horizontal) draw_box(cx, cz, 1.0f, 1.2f, 0.2f);
+        else               draw_box(cx, cz, 0.2f, 1.2f, 1.0f);
+    }
+}
+
+static void draw_enemies(void)
+{
+    int i;
+    for (i = 0; i < g.enemyCount; i++) {
+        const Entity *e = &g.enemies[i];
+        if (!e->alive) continue;
+        glPushMatrix();
+        glTranslatef(e->pos.x, 0.5f, e->pos.y);
+        glRotatef(-e->angle * 57.29578f, 0, 1, 0);
+        glColor3f(0.95f, 0.75f, 0.15f);
+        glutSolidCube(0.7);
+        glPopMatrix();
+    }
+}
+
+static void draw_pickups(void)
+{
+    int i;
+    for (i = 0; i < g.pickupCount; i++) {
+        const Pickup *p = &g.pickups[i];
+        if (!p->alive) continue;
+        glColor3f(0.2f, 1.0f, 0.4f);
+        draw_box(p->pos.x, p->pos.y, 0.4f, 0.15f, 0.4f);
+    }
 }
 
 static void draw_player(void)
@@ -90,6 +150,10 @@ void render(void)
     glLightfv(GL_LIGHT0, GL_DIFFUSE, lightCol);
 
     draw_floor();
+    draw_walls();
+    draw_doors();
+    draw_pickups();
+    draw_enemies();
     draw_player();
 }
 

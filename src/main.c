@@ -1,5 +1,6 @@
 /* main.c - janela GLUT, loop do jogo e entrada (bloco do Pedro A). */
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include "game.h"
 
@@ -14,14 +15,19 @@ static int lastTime = 0;
 
 void game_start_level(int index)
 {
+    char path[64];
+    snprintf(path, sizeof path, "assets/levels/fase%d.txt", index + 1);
+
     g.levelIndex = index;
+    if (!level_load(&g.level, path)) {
+        fprintf(stderr, "Nao foi possivel carregar a fase %d\n", index + 1);
+        g.state = STATE_MENU;
+        return;
+    }
     memset(&g.player, 0, sizeof g.player);
-    g.player.pos.x = 5.0f;
-    g.player.pos.y = 5.0f;
+    g.player.pos = g.level.playerSpawn;
     g.player.radius = 0.35f;
     g.player.alive = 1;
-    g.enemyCount = 0;
-    g.pickupCount = 0;
     g.score = g.combo = 0;
     g.state = STATE_PLAYING;
 }
