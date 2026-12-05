@@ -16,7 +16,11 @@ src/%.o: src/%.c src/game.h
 run: $(TARGET)
 	./$(TARGET)
 
+test:
+	$(CC) $(CFLAGS) -o tests/test_collision.exe tests/test_collision.c src/collision.c src/level.c -lm
+	./tests/test_collision.exe
+
 clean:
 	rm -f src/*.o $(TARGET)
 
-.PHONY: all run clean
+.PHONY: all run test clean
