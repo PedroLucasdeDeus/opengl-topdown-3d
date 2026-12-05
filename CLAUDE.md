@@ -23,8 +23,10 @@
 - Texturas procedurais (tabuleiro, ruído) são alternativa caso falte tempo.
 - Modelos: primitivas (glutSolidCube, glutSolidSphere) ou parser próprio de .OBJ.
 - Colisões: círculos e AABB (caixa envolvente alinhada aos eixos); colisão com paredes pela grade da fase.
-- IA: máquina de estados finitos (patrulha, suspeita, perseguição, ataque), cone de visão com linha de visada contra paredes, reação a barulho de tiro.
-- Fase carregada de uma matriz (ex.: 0 vazio, 1 parede, 2 porta, letras para inimigos/itens), como o cenário do Pac-Man da aula.
+- IA: máquina de estados finitos (patrulha, perseguição, ataque, atordoado, morto). Cada inimigo tem três círculos: corpo (colisão), visão 360° (~6 células, exige linha de visada sem parede) e audição (~10 células, atravessa paredes, reage a tiros).
+- Patrulha: ida e volta entre ponto de partida e destino. Alertado, persegue pela BFS (busca em largura) na grade até a última posição vista; sem ver o jogador por ~3 s, volta a patrulhar (a mesma BFS leva de volta à rota). Arma de fogo: para e atira; corpo a corpo: corre até encostar.
+- Fase carregada de arquivo texto em `assets/levels/` (como a matriz do Pac-Man da aula): `#` parede, `.` chão, `+` porta, `@` jogador, dígitos `1`/`2`/`3` armas no chão (taco/pistola/escopeta), letra maiúscula = inimigo e a mesma letra minúscula = destino dele (sem destino, fica de guarda). Abaixo de `---`, lista a arma de cada inimigo (padrão: taco).
+- Contratos compartilhados em `src/game.h`: plano do chão com `Vec2.x` = X e `Vec2.y` = Z do OpenGL; estado global único `Game g`; vetores de tamanho fixo, sem malloc.
 - Sombras simples: projeção por matriz ou stencil buffer.
 
 ## Divisão do trabalho
@@ -40,11 +42,33 @@
 - 07/12: polimento, capturas de tela, relatório.
 - 08/12: gerar o .zip e enviar no SIGAA bem antes das 23h59.
 
+## Decisões fechadas (04/12)
+- Linguagem: C.
+- Ambiente: os dois em Windows com MinGW (um Makefile só, freeglut pré-compilado para MinGW dentro do repositório).
+- Pedro Lucas de Deus = Pedro B (Gameplay e IA). Pedro Luz Lima = Pedro A (Mundo e Visual).
+
+## Cronograma ajustado (atraso de ~2 dias)
+- 04/12: `game.h` + esqueleto rodando (janela, fase da matriz em cubos, câmera inclinada, jogador com WASD).
+- 05/12: blocos individuais.
+- 06/12: IA, mecânica criativa, integração contínua.
+- 07/12: polimento, capturas, relatório.
+- 08/12: revisão, .zip e envio pela manhã.
+
 ## Pendências
-- Definir linguagem (C ou C++) e sistema operacional de cada integrante.
-- Definir qual bloco cada Pedro assume.
-- Escolher a mecânica criativa de cada um (ex.: máscaras que mudam paleta/iluminação e máscaras que dão habilidades).
+- Mecânica criativa: deixada para o fim, mas com prazo-limite em 06/12 (é requisito do enunciado). Manter o código preparado para um "modificador" ligável (ex.: campo no estado do jogador/jogo).
 
 ## Preferências de comunicação
 - Responder em português.
 - Ao usar uma sigla nova, escrever o significado por extenso.
+- Explicar as decisões de código: cada Pedro precisa conseguir defender tudo na apresentação individual.
+- Sempre que o usuário der uma instrução nova de como trabalhar, registrar aqui no CLAUDE.md.
+
+## Modelos (Claude Code)
+- Planejar com o Opus; implementar com o Sonnet.
+- Quando o planejamento de uma etapa terminar, avisar explicitamente "troque para o Sonnet" antes de escrever código. O usuário troca no seletor de modelo.
+
+## Versionamento
+- Commits e PRs **sem** linha de coautoria do Claude ("Co-Authored-By") e sem "Generated with Claude Code".
+- O Claude pode fazer commit, push e abrir PR, avisando o usuário em cada momento. O merge fica com a dupla.
+- Nunca trabalhar direto na `main`: uma branch por tarefa (`feat/...`, `fix/...`, `docs/...`), commits pequenos com mensagem em português, PR para a `main`.
+- O `game.h` (contratos compartilhados) entra na `main` antes dos blocos individuais.
