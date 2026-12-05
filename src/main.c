@@ -13,25 +13,7 @@ Game g;
 
 static int lastTime = 0;
 
-void game_start_level(int index)
-{
-    char path[64];
-    snprintf(path, sizeof path, "assets/levels/fase%d.txt", index + 1);
-
-    g.levelIndex = index;
-    if (!level_load(&g.level, path)) {
-        fprintf(stderr, "Nao foi possivel carregar a fase %d\n", index + 1);
-        g.state = STATE_MENU;
-        return;
-    }
-    memset(&g.player, 0, sizeof g.player);   /* comeca desarmado (WEAPON_NONE = punho) */
-    memset(g.bullets, 0, sizeof g.bullets);
-    g.player.pos = g.level.playerSpawn;
-    g.player.radius = 0.35f;
-    g.player.alive = 1;
-    g.score = g.combo = 0;
-    g.state = STATE_PLAYING;
-}
+/* game_start_level e a progressao entre fases ficam no progress.c. */
 
 void update(float dt)
 {
@@ -42,6 +24,7 @@ void update(float dt)
     player_update(dt);
     bullets_update(dt);
     enemies_update(dt);
+    progress_update();                  /* por ultimo: ve se o jogador chegou na saida */
 }
 
 /* ---------- callbacks do GLUT ---------- */
@@ -74,10 +57,14 @@ static void on_timer(int value)
 static void on_key_down(unsigned char key, int x, int y)
 {
     (void)x; (void)y;
-    if (key == 27) glutLeaveMainLoop();   /* ESC */
+    if (key == 27) {                      /* ESC: no menu sai do jogo; nas outras telas volta ao menu */
+        if (g.state == STATE_MENU) glutLeaveMainLoop();
+        else g.state = STATE_MENU;
+        return;
+    }
     if (key >= 'A' && key <= 'Z') key = (unsigned char)(key + 32);  /* WASD com Caps Lock */
     g.input.keys[key] = 1;
-    if (key == 'r' && g.state == STATE_DEAD) game_start_level(g.levelIndex);  /* reinicia */
+    progress_key(key);                    /* menu, fase concluida, vitoria e R ao morrer */
     if (key == 't') g.showShotLines = !g.showShotLines;   /* so no quadro em que a tecla desce */
 }
 
@@ -110,7 +97,7 @@ int main(int argc, char **argv)
 
     render_init();
     g.showShotLines = 1;                  /* reta dos tiros comeca ligada; R nao muda a escolha */
-    game_start_level(0);
+    g.state = STATE_MENU;                 /* abre no menu de selecao de fase */
 
     glutDisplayFunc(on_display);
     glutReshapeFunc(on_reshape);

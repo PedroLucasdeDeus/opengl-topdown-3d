@@ -1,0 +1,136 @@
+/* Testes do sistema de fases (progress.c), sem janela. Rodar com: make test
+ *
+ * Valida TODAS as fases da tabela LEVELS (inclusive as que forem acrescentadas depois) e as
+ * transicoes de estado: menu -> jogando -> fase concluida -> proxima -> vitoria -> menu. */
+#include <math.h>
+#include <stdio.h>
+#include <string.h>
+#include "game.h"
+
+Game g;
+
+static int failures = 0;
+
+#define CHECK(cond) do { if (!(cond)) { printf("FALHOU (linha %d): %s\n", __LINE__, #cond); failures++; } } while (0)
+/* igual ao CHECK, mas diz de qual fase e o erro */
+#define CHECK_LEVEL(cond, i) do { if (!(cond)) { printf("FALHOU (linha %d, fase %d): %s\n", __LINE__, (i) + 1, #cond); failures++; } } while (0)
+
+static void kill_all(void)
+{
+    int i;
+    for (i = 0; i < g.enemyCount; i++)
+        if (g.enemies[i].alive) entity_kill(&g.enemies[i]);
+}
+
+static void stand_on_exit(void) { g.player.pos = g.level.exitPos; }
+
+static void new_run(int index)
+{
+    g.state = STATE_MENU;
+    g.levelStartScore = 0;
+    progress_key((unsigned char)('1' + index));
+}
+
+int main(void)
+{
+    static Vec2 path[PATH_MAX_LEN];
+    int i, k;
+
+    /* ---------- toda fase da tabela e jogavel ---------- */
+    CHECK(level_count() >= 3);
+    for (i = 0; i < level_count(); i++) {
+        g.levelStartScore = 0;
+        game_start_level(i);
+        CHECK_LEVEL(g.state == STATE_PLAYING && g.levelIndex == i, i);
+        CHECK_LEVEL(level_name(i)[0] != '\0', i);
+        CHECK_LEVEL(g.level.hasExit, i);
+        CHECK_LEVEL(g.enemyCount > 0, i);
+        CHECK_LEVEL(!level_is_solid(&g.level, (int)floorf(g.level.exitPos.x), (int)floorf(g.level.exitPos.y)), i);
+        /* o jogador consegue chegar na saida (a BFS trata porta como caminho) */
+        CHECK_LEVEL(find_path(&g.level, g.level.playerSpawn, g.level.exitPos, path, PATH_MAX_LEN) > 0, i);
+        /* todo inimigo e alcancavel: senao a saida nunca abriria */
+        for (k = 0; k < g.enemyCount; k++)
+            CHECK_LEVEL(find_path(&g.level, g.level.playerSpawn, g.enemies[k].start, path, PATH_MAX_LEN) > 0, i);
+    }
+    CHECK(strlen(level_name(-1)) == 0 && strlen(level_name(level_count())) == 0);   /* indice invalido */
+
+    /* ---------- saida: so conta com todos os inimigos mortos ---------- */
+    new_run(0);
+    CHECK(g.state == STATE_PLAYING && g.levelIndex == 0);
+    CHECK(enemies_alive() == g.enemyCount && g.enemyCount > 0);
+    stand_on_exit();
+    progress_update();
+    CHECK(g.state == STATE_PLAYING);                 /* ha inimigos vivos: saida fechada */
+
+    kill_all();
+    CHECK(enemies_alive() == 0);
+    g.player.pos = g.level.playerSpawn;
+    progress_update();
+    CHECK(g.state == STATE_PLAYING);                 /* aberta, mas o jogador esta longe */
+    stand_on_exit();
+    progress_update();
+    CHECK(g.state == STATE_LEVEL_CLEAR);
+
+    /* ---------- fase concluida: Enter vai para a proxima e a pontuacao acumula ---------- */
+    CHECK(g.score > 0);
+    {
+        int scoreBefore = g.score;
+        progress_key('x');
+        CHECK(g.state == STATE_LEVEL_CLEAR);         /* tecla qualquer nao avanca */
+        progress_key(13);
+        CHECK(g.state == STATE_PLAYING && g.levelIndex == 1);
+        CHECK(g.score == scoreBefore && g.levelStartScore == scoreBefore);
+
+        /* morrer e reiniciar: os pontos ganhos na fase morta nao ficam */
+        g.score += 500;
+        g.state = STATE_DEAD;
+        progress_key('r');
+        CHECK(g.state == STATE_PLAYING && g.levelIndex == 1 && g.score == scoreBefore);
+        CHECK(g.player.alive && enemies_alive() == g.enemyCount);   /* fase recarregada do zero */
+    }
+
+    /* ---------- ultima fase: vitoria, depois menu ---------- */
+    new_run(level_count() - 1);
+    CHECK(g.state == STATE_PLAYING && g.levelIndex == level_count() - 1);
+    kill_all();
+    stand_on_exit();
+    progress_update();
+    CHECK(g.state == STATE_WIN);
+    progress_key(13);
+    CHECK(g.state == STATE_MENU);
+
+    /* ---------- menu ---------- */
+    g.state = STATE_MENU;
+    g.menuSel = 0;
+    progress_key('w');
+    CHECK(g.menuSel == 0 && g.state == STATE_MENU);             /* nao passa do primeiro */
+    progress_key('s');
+    CHECK(g.menuSel == 1);
+    for (i = 0; i < 10; i++) progress_key('s');
+    CHECK(g.menuSel == level_count() - 1);                      /* nem do ultimo */
+    progress_key('9');                                          /* fase que nao existe */
+    CHECK(g.state == STATE_MENU);
+    progress_key('2');                                          /* atalho numerico */
+    CHECK(g.state == STATE_PLAYING && g.levelIndex == 1 && g.score == 0);
+    g.state = STATE_MENU;
+    g.menuSel = 0;
+    progress_key(' ');                                          /* espaco confirma a destacada */
+    CHECK(g.state == STATE_PLAYING && g.levelIndex == 0);
+
+    /* M leva ao menu a partir da tela de morte e da de fase concluida */
+    g.state = STATE_DEAD;
+    progress_key('m');
+    CHECK(g.state == STATE_MENU);
+    g.state = STATE_LEVEL_CLEAR;
+    progress_key('m');
+    CHECK(g.state == STATE_MENU);
+
+    /* tecla do menu nao faz nada com o jogo em andamento */
+    new_run(0);
+    progress_key('r');
+    progress_key(13);
+    CHECK(g.state == STATE_PLAYING && g.levelIndex == 0);
+
+    if (failures == 0) printf("testes de fases passaram\n");
+    return failures != 0;
+}

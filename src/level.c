@@ -2,6 +2,7 @@
  *
  * Formato:
  *   #  parede        .  chao          +  porta        @  jogador
+ *   >  saida da fase (teletransporte; uma por fase)
  *   1/2/3/4  arma no chao (taco / pistola / escopeta / rifle)
  *   A-Z  inimigo; a mesma letra minuscula marca o destino da patrulha dele
  *        (sem destino, o inimigo fica de guarda)
@@ -146,6 +147,9 @@ int level_load(Level *lv, const char *path)
             } else if (c == '@') {
                 lv->playerSpawn = p;
                 hasPlayer = 1;
+            } else if (c == '>') {
+                lv->exitPos = p;                 /* chao com o teletransporte de saida */
+                lv->hasExit = 1;
             } else if (c >= '1' && c <= '4') {
                 spawn_pickup(p, (WeaponType)(WEAPON_BAT + (c - '1')));
             } else if (c >= 'A' && c <= 'Z') {

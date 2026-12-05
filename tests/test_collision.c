@@ -33,6 +33,7 @@ int main(void)
     lv->doors[0].open = 0.0f;
     CHECK(g.enemyCount == 3 && g.pickupCount == 5);    /* 4 armas na primeira sala + pistola */
     CHECK(close_to(lv->playerSpawn.x, 1.5f) && close_to(lv->playerSpawn.y, 1.5f));
+    CHECK(lv->hasExit && close_to(lv->exitPos.x, 17.5f) && close_to(lv->exitPos.y, 8.5f));   /* '>' */
 
     /* parede da esquerda (coluna 0) empurra para x >= 1 + raio */
     p.x = 0.9f; p.y = 1.5f;
