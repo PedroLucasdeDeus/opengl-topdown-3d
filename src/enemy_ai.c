@@ -1,0 +1,256 @@
+/* enemy_ai.c - inteligencia artificial dos inimigos (bloco do Pedro B).
+ *
+ * Maquina de estados finitos (AIState):
+ *   PATROL   vai e volta entre start e goal (sem goal, fica de guarda)
+ *   CHASE    foi alertado: anda ate a ultima posicao em que viu o jogador
+ *   ATTACK   atira (arma de fogo) ou bate (corpo a corpo)
+ *   STUNNED  derrubado; ao levantar, ja sabe onde o jogador esta (CHASE)
+ *   DEAD     morto
+ *
+ * Cada inimigo tem tres circulos: corpo (colisao), visao 360 graus (precisa de linha
+ * de visada, ou ve atraves da parede) e audicao (atravessa paredes, reage a tiros).
+ * Para chegar a algum lugar, usa a busca em largura (BFS) na grade da fase.
+ */
+#include <math.h>
+#include <string.h>
+#include "game.h"
+
+#define PATROL_SPEED   2.0f
+#define CHASE_SPEED    3.4f
+#define LOST_TIME      3.0f    /* persegue por tanto tempo depois de perder o jogador de vista */
+#define REACT_TIME     0.35f   /* tempo de reacao antes do primeiro golpe/tiro */
+#define RANGED_RANGE   5.5f    /* distancia para parar e atirar */
+#define MELEE_RANGE    1.0f    /* distancia para bater */
+#define ATTACK_SLACK   1.0f    /* folga para sair de ATTACK (evita ficar trocando de estado) */
+#define REPATH_TIME    0.5f    /* intervalo para recalcular o caminho */
+#define ARRIVE_DIST    0.2f    /* a que distancia do alvo conta como "chegou" */
+#define WAYPOINT_DIST  0.12f
+
+static float dist(Vec2 a, Vec2 b)
+{
+    float dx = b.x - a.x, dy = b.y - a.y;
+    return sqrtf(dx * dx + dy * dy);
+}
+
+/* ---------- busca em largura (BFS) ---------- */
+
+/* Menor caminho entre duas celulas andando nas 4 direcoes. Devolve quantos pontos escreveu
+ * em out: o centro de cada celula do caminho (sem a celula de partida) e, no ultimo, o
+ * ponto 'to' exato. Devolve 0 se nao ha caminho (inclusive por porta fechada) ou se ele
+ * nao cabe em maxLen. */
+int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
+{
+    static int parent[LEVEL_MAX_W * LEVEL_MAX_H];
+    static int queue[LEVEL_MAX_W * LEVEL_MAX_H];
+    static const int DX[4] = { 1, -1, 0, 0 };
+    static const int DY[4] = { 0, 0, 1, -1 };
+    int w = lv->w, cells = lv->w * lv->h;
+    int sx = (int)floorf(from.x), sy = (int)floorf(from.y);
+    int tx = (int)floorf(to.x),   ty = (int)floorf(to.y);
+    int head = 0, tail = 0, i, n, cur;
+
+    if (level_is_solid(lv, sx, sy) || level_is_solid(lv, tx, ty)) return 0;
+    if (sx == tx && sy == ty) {
+        if (maxLen < 1) return 0;
+        out[0] = to;
+        return 1;
+    }
+
+    for (i = 0; i < cells; i++) parent[i] = -1;
+    parent[sy * w + sx] = sy * w + sx;
+    queue[tail++] = sy * w + sx;
+
+    while (head < tail && parent[ty * w + tx] < 0) {
+        int c = queue[head++], cx = c % w, cy = c / w;
+        for (i = 0; i < 4; i++) {
+            int nx = cx + DX[i], ny = cy + DY[i];
+            if (level_is_solid(lv, nx, ny) || parent[ny * w + nx] >= 0) continue;
+            parent[ny * w + nx] = c;
+            queue[tail++] = ny * w + nx;
+        }
+    }
+    if (parent[ty * w + tx] < 0) return 0;
+
+    /* conta os passos voltando do destino ate a partida, depois preenche de tras para frente */
+    for (n = 0, cur = ty * w + tx; cur != sy * w + sx; cur = parent[cur]) n++;
+    if (n > maxLen) return 0;
+    for (i = n - 1, cur = ty * w + tx; i >= 0; i--, cur = parent[cur])
+        out[i] = tile_center(cur % w, cur / w);
+    out[n - 1] = to;
+    return n;
+}
+
+/* ---------- visao e audicao ---------- */
+
+int can_see(const Entity *e, Vec2 target)
+{
+    return dist(e->pos, target) <= e->visionRadius && line_of_sight(&g.level, e->pos, target);
+}
+
+/* Poe o inimigo em perseguicao ate 'where' (onde viu ou ouviu o jogador). */
+static void alert(Entity *e, Vec2 where)
+{
+    e->state = AI_CHASE;
+    e->lastSeen = where;
+    e->lostTimer = LOST_TIME;
+    e->pathLen = 0;
+    e->repathTimer = 0;
+}
+
+/* Quem esta patrulhando ou perseguindo e tem o ponto dentro do circulo de audicao ouve,
+ * mesmo atras de parede. Quem ja esta atacando ja sabe onde o jogador esta. */
+void make_noise(Vec2 pos)
+{
+    int i;
+    for (i = 0; i < g.enemyCount; i++) {
+        Entity *e = &g.enemies[i];
+        if (!e->alive) continue;
+        if (e->state != AI_PATROL && e->state != AI_CHASE) continue;
+        if (dist(e->pos, pos) <= e->hearingRadius) alert(e, pos);
+    }
+}
+
+/* ---------- movimento ---------- */
+
+/* O corpo (circulo de raio r) passa em linha reta de a ate b? Testa o raio central e dois
+ * raios deslocados de um raio para cada lado. */
+static int clear_path(Vec2 a, Vec2 b, float r)
+{
+    Vec2 n, a1, b1, a2, b2;
+    float len = dist(a, b);
+    if (len < 1e-4f) return 1;
+    n.x = -(b.y - a.y) / len * r;
+    n.y =  (b.x - a.x) / len * r;
+    a1.x = a.x + n.x; a1.y = a.y + n.y; b1.x = b.x + n.x; b1.y = b.y + n.y;
+    a2.x = a.x - n.x; a2.y = a.y - n.y; b2.x = b.x - n.x; b2.y = b.y - n.y;
+    return line_of_sight(&g.level, a, b) &&
+           line_of_sight(&g.level, a1, b1) && line_of_sight(&g.level, a2, b2);
+}
+
+/* Anda um passo em direcao a 'target' seguindo o caminho da BFS. Devolve 1 ao chegar. */
+static int move_toward(Entity *e, Vec2 target, float speed, float dt)
+{
+    Vec2 wp, d;
+    float len, step;
+    int stale;
+
+    if (dist(e->pos, target) < ARRIVE_DIST) return 1;
+
+    /* recalcula o caminho de tempos em tempos, ou se o alvo andou */
+    e->repathTimer -= dt;
+    stale = e->pathLen > 0 && dist(e->path[e->pathLen - 1], target) > 0.6f;
+    if (e->repathTimer <= 0 || stale || (e->pathLen > 0 && e->pathIndex >= e->pathLen)) {
+        e->pathLen = find_path(&g.level, e->pos, target, e->path, PATH_MAX_LEN);
+        e->pathIndex = 0;
+        e->repathTimer = REPATH_TIME;
+    }
+    if (e->pathLen == 0) return 0;                    /* sem caminho: espera */
+
+    /* corta caminho: pula para o ponto seguinte se o corpo passa direto ate ele */
+    while (e->pathIndex + 1 < e->pathLen &&
+           clear_path(e->pos, e->path[e->pathIndex + 1], e->radius))
+        e->pathIndex++;
+
+    wp = e->path[e->pathIndex];
+    if (dist(e->pos, wp) < WAYPOINT_DIST && ++e->pathIndex >= e->pathLen) return 1;
+    wp = e->path[e->pathIndex];
+
+    d.x = wp.x - e->pos.x;
+    d.y = wp.y - e->pos.y;
+    len = sqrtf(d.x * d.x + d.y * d.y);
+    if (len < 1e-4f) return 0;
+    step = speed * dt < len ? speed * dt : len;
+    e->pos.x += d.x / len * step;
+    e->pos.y += d.y / len * step;
+    e->angle = e->legsAngle = atan2f(d.y, d.x);
+    e->walkPhase += step;
+    resolve_circle_level(&e->pos, e->radius, &g.level);
+    return 0;
+}
+
+/* ---------- estados ---------- */
+
+static int is_ranged(const Entity *e)
+{
+    return e->weapon == WEAPON_PISTOL || e->weapon == WEAPON_SHOTGUN;
+}
+
+static int in_attack_range(const Entity *e, float d)
+{
+    return d <= (is_ranged(e) ? RANGED_RANGE : MELEE_RANGE);
+}
+
+static void enemy_update(Entity *e, float dt)
+{
+    int sees;
+    float d;
+
+    if (!e->alive || e->state == AI_DEAD) return;
+    if (e->cooldown > 0) e->cooldown -= dt;
+
+    if (e->state == AI_STUNNED) {
+        stun_update(e, dt);
+        if (e->state != AI_STUNNED) alert(e, g.player.pos);   /* levantou: sabe onde voce esta */
+        return;
+    }
+
+    if (is_ranged(e) && e->ammo <= 0) e->weapon = WEAPON_NONE;   /* acabou a municao: luta de punho */
+
+    sees = g.player.alive && can_see(e, g.player.pos);
+    d = dist(e->pos, g.player.pos);
+
+    switch (e->state) {
+    case AI_PATROL:
+        if (sees) { alert(e, g.player.pos); break; }
+        {
+            Vec2 target = e->goingToGoal ? e->goal : e->start;
+            if (move_toward(e, target, PATROL_SPEED, dt)) {
+                if (dist(e->start, e->goal) > 0.1f) e->goingToGoal = !e->goingToGoal;
+                e->pathLen = 0;
+                e->repathTimer = 0;
+            }
+        }
+        break;
+
+    case AI_CHASE:
+        if (sees) {
+            e->lastSeen = g.player.pos;
+            e->lostTimer = LOST_TIME;
+            if (in_attack_range(e, d)) {
+                e->state = AI_ATTACK;
+                e->stateTimer = REACT_TIME;
+                break;
+            }
+        } else {
+            e->lostTimer -= dt;
+            if (e->lostTimer <= 0) {          /* desistiu: a mesma BFS leva de volta a rota */
+                e->state = AI_PATROL;
+                e->pathLen = 0;
+                e->repathTimer = 0;
+                break;
+            }
+        }
+        move_toward(e, e->lastSeen, CHASE_SPEED, dt);
+        break;
+
+    case AI_ATTACK:
+        if (!sees) { e->state = AI_CHASE; e->lostTimer = LOST_TIME; break; }
+        e->lastSeen = g.player.pos;
+        e->lostTimer = LOST_TIME;
+        if (!in_attack_range(e, d - ATTACK_SLACK)) { e->state = AI_CHASE; break; }
+        e->angle = atan2f(g.player.pos.y - e->pos.y, g.player.pos.x - e->pos.x);
+        e->stateTimer -= dt;
+        if (e->stateTimer <= 0) weapon_attack(e, g.player.pos, 0);
+        break;
+
+    default:
+        break;
+    }
+}
+
+void enemies_update(float dt)
+{
+    int i;
+    for (i = 0; i < g.enemyCount; i++)
+        enemy_update(&g.enemies[i], dt);
+}
