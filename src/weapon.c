@@ -14,7 +14,7 @@
 #include "game.h"
 
 #define RAY_MAX_DIST   60.0f
-#define BULLET_SPEED   18.0f
+#define BULLET_SPEED   26.0f
 #define THROW_SPEED    14.0f
 #define THROW_MARGIN   (THROW_RADIUS + 0.1f)   /* a arma cai antes da parede, nao dentro */
 #define MELEE_TIME     0.15f
