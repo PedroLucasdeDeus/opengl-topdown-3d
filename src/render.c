@@ -205,6 +205,10 @@ static void side_color(const Bullet *b, float k)
     else               glColor3f(1.0f * k, 0.5f * k, 0.1f * k);
 }
 
+/* Tamanho desenhado da bala (retangulo), independente do raio de colisao. */
+#define BULLET_DRAW_LEN  0.30f
+#define BULLET_DRAW_WID  0.08f
+
 static void draw_shots(void)
 {
     int i;
@@ -224,19 +228,27 @@ static void draw_shots(void)
             continue;
         }
 
-        glDisable(GL_LIGHTING);
-        side_color(b, b->kind == SHOT_THROWN ? 0.5f : 1.0f);
-        glBegin(GL_LINES);
-        glVertex3f(b->origin.x, 0.5f, b->origin.y);
-        glVertex3f(b->end.x,    0.5f, b->end.y);
-        glEnd();
-        glEnable(GL_LIGHTING);
+        if (g.showShotLines) {                       /* reta do tiro (tecla T) */
+            glDisable(GL_LIGHTING);
+            side_color(b, b->kind == SHOT_THROWN ? 0.5f : 1.0f);
+            glBegin(GL_LINES);
+            glVertex3f(b->origin.x, 0.5f, b->origin.y);
+            glVertex3f(b->end.x,    0.5f, b->end.y);
+            glEnd();
+            glEnable(GL_LIGHTING);
+        }
 
         glPushMatrix();
         glTranslatef(b->pos.x, 0.5f, b->pos.y);
         if (b->kind == SHOT_BULLET) {
-            glColor3f(1.0f, 1.0f, 0.8f);
-            glutSolidSphere(BULLET_RADIUS, 8, 6);
+            /* tracante: caixa alongada na direcao do voo, sem luz (cor cheia, sempre visivel).
+             * So o desenho; a colisao continua sendo o circulo BULLET_RADIUS. */
+            glRotatef(-b->angle * 57.29578f, 0, 1, 0);
+            glScalef(BULLET_DRAW_LEN, BULLET_DRAW_WID, BULLET_DRAW_WID);
+            glDisable(GL_LIGHTING);
+            glColor3f(1.0f, 0.95f, 0.55f);
+            glutSolidCube(1.0);
+            glEnable(GL_LIGHTING);
         } else {
             glRotatef(g.time * 720.0f, 0, 1, 0);     /* arma girando no ar */
             glScalef(THROW_RADIUS * 2.6f, 0.12f, THROW_RADIUS);

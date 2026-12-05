@@ -184,7 +184,7 @@ int main(void)
         const float pattern[7] = { -9, -6, -3, 0, 3, 6, 9 };
 
         /* escopeta: um tiro, 7 balas perto dos angulos do padrao (+-2 graus aleatorios),
-         * gasta 1 de municao; 3 delas saem um pouco depois do clique */
+         * gasta 1 de municao; algumas saem depois do clique (SHOTGUN_DELAY, ate ~0.3 s) */
         reset();
         g.player.weapon = WEAPON_SHOTGUN; g.player.ammo = SHOTGUN_AMMO;
         g.player.angle = 0;
@@ -202,7 +202,7 @@ int main(void)
                 n++;
             }
             CHECK(n == 7 && okAngles);
-            CHECK(waiting == 3);                                 /* 4 saem no clique, 3 depois */
+            CHECK(waiting >= 1 && waiting < 7);                  /* parte sai no clique, parte depois */
         }
 
         /* bala atrasada sai de onde o jogador esta agora, nao de onde clicou */
@@ -210,7 +210,7 @@ int main(void)
             Vec2 click = g.player.pos;
             int released = 1, fromHere = 0;
             g.input.keys['s'] = 1;                               /* anda para baixo enquanto espera */
-            run(0.1f);
+            run(0.35f);
             g.input.keys['s'] = 0;
             for (i = 0; i < MAX_BULLETS; i++) {
                 Bullet *b = &g.bullets[i];

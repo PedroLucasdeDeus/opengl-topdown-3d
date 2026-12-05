@@ -180,6 +180,7 @@ typedef struct {
     float     comboTimer;
 
     int       modifier;        /* gancho da mecanica criativa (0 = nenhuma) */
+    int       showShotLines;   /* desenha a reta de cada tiro (tecla T liga/desliga) */
 
     Input     input;
     float     time;
