@@ -75,6 +75,45 @@ int main(void)
     a.x = 5.5f; a.y = 4.5f; b.x = 1.5f; b.y = 1.5f;
     CHECK(line_of_sight(lv, a, b));                  /* sentido inverso */
 
+    /* reta do disparo: para na borda da primeira parede */
+    {
+        Vec2 o = { 1.5f, 1.5f }, d, h;
+        float s = 0.70710678f;
+        d.x = 1; d.y = 0;  h = raycast_level(lv, o, d, 60);
+        CHECK(close_to(h.x, 7.0f) && close_to(h.y, 1.5f));      /* parede da coluna 7 */
+        d.x = -1; d.y = 0; h = raycast_level(lv, o, d, 60);
+        CHECK(close_to(h.x, 1.0f) && close_to(h.y, 1.5f));      /* parede da esquerda */
+        d.x = 0; d.y = -1; h = raycast_level(lv, o, d, 60);
+        CHECK(close_to(h.x, 1.5f) && close_to(h.y, 1.0f));      /* parede de cima */
+        d.x = 1; d.y = 0;  h = raycast_level(lv, o, d, 2);
+        CHECK(close_to(h.x, 3.5f) && close_to(h.y, 1.5f));      /* alcance maximo */
+        d.x = s; d.y = s;  h = raycast_level(lv, o, d, 60);
+        CHECK(close_to(h.x, 5.0f) && close_to(h.y, 5.0f));      /* diagonal ate o muro */
+        o.x = 6.5f; o.y = 3.5f; d.x = 1; d.y = 0;
+        h = raycast_level(lv, o, d, 60);
+        CHECK(close_to(h.x, 7.0f));                              /* porta fechada para */
+        lv->doors[0].open = 1.0f;
+        h = raycast_level(lv, o, d, 60);
+        CHECK(close_to(h.x, 19.0f));                             /* aberta: segue ate a parede */
+        lv->doors[0].open = 0.0f;
+    }
+
+    /* hitbox corpo a corpo: retangulo 0.5 x 0.6 (meias medidas 0.25 e 0.3) */
+    {
+        Vec2 c = { 0, 0 }, q;
+        float hl = 0.25f, hw = 0.3f, r = 0.3f, up = 1.5707963f;
+        q.x = 0.5f;  q.y = 0;     CHECK(rect_vs_circle(c, 0, hl, hw, q, r));   /* na frente */
+        q.x = 0.6f;  q.y = 0;     CHECK(!rect_vs_circle(c, 0, hl, hw, q, r));
+        q.x = 0;     q.y = 0.55f; CHECK(rect_vs_circle(c, 0, hl, hw, q, r));   /* de lado */
+        q.x = 0;     q.y = 0.65f; CHECK(!rect_vs_circle(c, 0, hl, hw, q, r));
+        q.x = 0.45f; q.y = 0.5f;  CHECK(rect_vs_circle(c, 0, hl, hw, q, r));   /* quina */
+        q.x = 0.5f;  q.y = 0.55f; CHECK(!rect_vs_circle(c, 0, hl, hw, q, r));
+        q.x = 0.55f; q.y = 0;     CHECK(rect_vs_circle(c, up, hl, hw, q, r));  /* girado 90 graus: */
+        q.x = 0.65f; q.y = 0;     CHECK(!rect_vs_circle(c, up, hl, hw, q, r)); /* os lados trocam */
+        q.x = 0;     q.y = 0.5f;  CHECK(rect_vs_circle(c, up, hl, hw, q, r));
+        q.x = 0;     q.y = 0.6f;  CHECK(!rect_vs_circle(c, up, hl, hw, q, r));
+    }
+
     if (failures == 0) printf("todos os testes passaram\n");
     return failures != 0;
 }
