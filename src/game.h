@@ -141,8 +141,11 @@ typedef struct {
     float      angle;          /* direcao da reta / rotacao da hitbox */
     float      timer;          /* vida restante da hitbox corpo a corpo */
     float      halfLen;        /* meio comprimento da hitbox (jogador e inimigo diferem) */
+    float      delay;          /* bala atrasada: espera (nao anda, nao acerta, nao aparece)
+                                  e sai da posicao atual do dono quando chega a zero */
     int        owner;          /* quem golpeou: -1 = jogador, >= 0 = indice do inimigo,
-                                  -2 = ninguem; a hitbox acompanha o dono enquanto existe */
+                                  -2 = ninguem; a hitbox acompanha o dono enquanto existe e
+                                  a bala atrasada sai de onde ele estiver */
     WeaponType weapon;         /* arma arremessada */
     int        ammo;           /* municao que ela leva */
 } Bullet;

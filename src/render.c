@@ -210,7 +210,7 @@ static void draw_shots(void)
     int i;
     for (i = 0; i < MAX_BULLETS; i++) {
         const Bullet *b = &g.bullets[i];
-        if (!b->alive) continue;
+        if (!b->alive || b->delay > 0) continue;     /* bala atrasada ainda nao saiu */
 
         if (b->kind == SHOT_MELEE) {
             glPushMatrix();

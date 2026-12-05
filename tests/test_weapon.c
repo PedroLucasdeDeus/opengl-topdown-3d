@@ -181,9 +181,10 @@ int main(void)
     {
         float cdPistol, cdShotgun, cdRifle;
         int n, okAngles, spread;
-        const float pattern[7] = { -15, -10, -5, 0, 5, 10, 15 };
+        const float pattern[7] = { -9, -6, -3, 0, 3, 6, 9 };
 
-        /* escopeta: um tiro, 7 balas nos angulos do padrao, gasta 1 de municao */
+        /* escopeta: um tiro, 7 balas perto dos angulos do padrao (+-2 graus aleatorios),
+         * gasta 1 de municao; 3 delas saem um pouco depois do clique */
         reset();
         g.player.weapon = WEAPON_SHOTGUN; g.player.ammo = SHOTGUN_AMMO;
         g.player.angle = 0;
@@ -191,13 +192,34 @@ int main(void)
         cdShotgun = g.player.cooldown;
         CHECK(g.player.ammo == SHOTGUN_AMMO - 1 && SHOTGUN_AMMO == 8);
         n = 0; okAngles = 1;
-        for (i = 0; i < MAX_BULLETS; i++) {
-            Bullet *b = &g.bullets[i];
-            if (!b->alive || b->kind != SHOT_BULLET) continue;
-            if (!close_to(b->angle * 57.29578f, pattern[n < 7 ? n : 6], 0.01f)) okAngles = 0;
-            n++;
+        {
+            int waiting = 0;
+            for (i = 0; i < MAX_BULLETS; i++) {
+                Bullet *b = &g.bullets[i];
+                if (!b->alive || b->kind != SHOT_BULLET) continue;
+                if (fabsf(b->angle * 57.29578f - pattern[n < 7 ? n : 6]) > 2.0f + 1e-3f) okAngles = 0;
+                if (b->delay > 0) waiting++;
+                n++;
+            }
+            CHECK(n == 7 && okAngles);
+            CHECK(waiting == 3);                                 /* 4 saem no clique, 3 depois */
         }
-        CHECK(n == 7 && okAngles);
+
+        /* bala atrasada sai de onde o jogador esta agora, nao de onde clicou */
+        {
+            Vec2 click = g.player.pos;
+            int released = 1, fromHere = 0;
+            g.input.keys['s'] = 1;                               /* anda para baixo enquanto espera */
+            run(0.1f);
+            g.input.keys['s'] = 0;
+            for (i = 0; i < MAX_BULLETS; i++) {
+                Bullet *b = &g.bullets[i];
+                if (!b->alive || b->kind != SHOT_BULLET) continue;
+                if (b->delay > 0) released = 0;
+                if (b->origin.y > click.y + 0.1f) fromHere = 1;
+            }
+            CHECK(released && fromHere);
+        }
 
         /* pistola: 1 bala, sem espalhamento */
         reset();
