@@ -182,6 +182,18 @@ typedef struct {
     int        alive;
 } Pickup;
 
+/* ---------- Sons (tabela de arquivos e volumes no audio.c) ----------
+ * Para um som novo: um nome aqui (antes de SND_COUNT) e uma linha na tabela SOUNDS. */
+typedef enum {
+    SND_PISTOL, SND_SHOTGUN, SND_RIFLE,     /* disparo de cada arma de fogo */
+    SND_BAT_SWING,                          /* golpe de taco (acertando ou nao) */
+    SND_BAT_HIT,                            /* taco acertou alguem */
+    SND_PUNCH,                              /* soco acertou alguem */
+    SND_EXECUTE,                            /* comeco da execucao */
+    SND_NONE = -1,
+    SND_COUNT = SND_EXECUTE + 1
+} SoundId;
+
 /* ---------- Jogo ---------- */
 typedef enum { STATE_MENU, STATE_PLAYING, STATE_DEAD, STATE_LEVEL_CLEAR, STATE_WIN } GameState;
 
@@ -214,6 +226,12 @@ typedef struct {
 } Game;
 
 extern Game g;
+
+/* ---------- audio.c (A): sons globais e musica ---------- */
+int  audio_init(void);                  /* 1 = ok; sem dispositivo de som o jogo segue mudo */
+void audio_shutdown(void);
+void audio_play(SoundId id);            /* toca um efeito (varios podem se sobrepor) */
+void audio_music(int on);               /* liga/pausa a musica; religada, continua de onde parou */
 
 /* ---------- main.c (A) ---------- */
 void update(float dt);                  /* chama os updates abaixo conforme g.state */

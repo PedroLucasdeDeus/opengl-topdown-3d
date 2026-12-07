@@ -86,8 +86,8 @@ static int spawn_enemy(Vec2 pos, WeaponType w)
     e->goal = pos;            /* sem rota: fica de guarda */
     e->goingToGoal = 1;
     e->radius = 0.35f;
-    e->visionRadius = 6.0f;
-    e->hearingRadius = 10.0f;
+    e->visionRadius = 8.0f;
+    e->hearingRadius = 12.0f;
     e->alive = 1;
     e->state = AI_PATROL;
     e->weapon = w;

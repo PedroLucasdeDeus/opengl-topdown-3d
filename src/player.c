@@ -11,7 +11,7 @@
 #include <math.h>
 #include "game.h"
 
-#define PLAYER_SPEED   4.0f
+#define PLAYER_SPEED   4.5f
 
 /* Botoes de "um toque": age so no quadro em que o botao desce, nao enquanto segura. */
 static int prevRight = 0, prevSpace = 0;
@@ -51,6 +51,7 @@ static void try_execute(void)
         if (e->alive && e->state == AI_STUNNED &&
             circle_vs_circle(pl->pos, pl->radius, e->pos, e->radius)) {
             pl->action = ACTION_EXECUTE;
+            audio_play(SND_EXECUTE);
             pl->actionDuration = pl->actionTimer = EXECUTE_TIME;
             pl->actionTarget = i;
             return;

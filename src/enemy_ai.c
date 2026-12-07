@@ -19,7 +19,7 @@
 #include "game.h"
 
 #define PATROL_SPEED   2.4f
-#define CHASE_SPEED    3.8f
+#define CHASE_SPEED    4.2f
 #define LOST_TIME      3.0f    /* persegue por tanto tempo depois de perder o jogador de vista */
 #define REACT_TIME     0.35f   /* tempo de reacao antes do primeiro golpe/tiro */
 #define RANGED_RANGE   5.5f    /* distancia para parar e atirar */

@@ -1,6 +1,7 @@
 /* main.c - janela GLUT, loop do jogo e entrada (bloco do Pedro A). */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "game.h"
 
@@ -18,6 +19,7 @@ static int lastTime = 0;
 void update(float dt)
 {
     g.time += dt;
+    audio_music(g.state == STATE_PLAYING);   /* musica so durante a fase; pausa nas outras telas */
     if (g.state != STATE_PLAYING)
         return;
     doors_update(dt);                   /* antes do movimento: quem encosta abre a porta */
@@ -96,6 +98,8 @@ int main(int argc, char **argv)
     glutCreateWindow("Top-down 3D");
 
     render_init();
+    audio_init();
+    atexit(audio_shutdown);               /* fecha o dispositivo de som ao sair, por qualquer caminho */
     g.showShotLines = 1;                  /* reta dos tiros comeca ligada; R nao muda a escolha */
     g.state = STATE_MENU;                 /* abre no menu de selecao de fase */
 
