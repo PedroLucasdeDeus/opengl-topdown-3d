@@ -31,6 +31,7 @@ typedef struct {
     const float *pattern;       /* angulo de cada bala em relacao a mira, em graus (NULL = 0) */
     float        randomSpread;  /* desvio aleatorio extra de cada bala: +- graus */
     const float *delays;        /* atraso de cada bala depois do clique, em segundos (NULL = 0) */
+    SoundId      sound;         /* som de cada ataque: disparo ou golpe (SND_NONE = mudo) */
 } WeaponInfo;
 
 /* Escopeta: uma entrada por bala nas duas listas (mesmo tamanho). Para mudar o
@@ -42,11 +43,11 @@ static const float SHOTGUN_DELAY[]   = { 0.0f, 0.03f, 0.09f, 0.0f, 0.08f, 0.0f, 
 
 /* Uma linha por WeaponType, na ordem do enum. A municao cheia fica no game.h. */
 static const WeaponInfo WEAPONS[] = {
-    /* WEAPON_NONE (punho) */ { 0.30f, 0,               NULL,            0.0f, NULL },
-    /* WEAPON_BAT          */ { 0.35f, 0,               NULL,            0.0f, NULL },
-    /* WEAPON_PISTOL       */ { 0.25f, 1,               NULL,            0.0f, NULL },
-    /* WEAPON_SHOTGUN      */ { 0.80f, SHOTGUN_PELLETS, SHOTGUN_PATTERN, 2.0f, SHOTGUN_DELAY },
-    /* WEAPON_RIFLE        */ { 0.09f, 1,               NULL,            3.0f, NULL },
+    /* WEAPON_NONE (punho) */ { 0.30f, 0,               NULL,            0.0f, NULL,          SND_NONE      },
+    /* WEAPON_BAT          */ { 0.35f, 0,               NULL,            0.0f, NULL,          SND_BAT_SWING },
+    /* WEAPON_PISTOL       */ { 0.25f, 1,               NULL,            0.0f, NULL,          SND_PISTOL    },
+    /* WEAPON_SHOTGUN      */ { 0.80f, SHOTGUN_PELLETS, SHOTGUN_PATTERN, 2.0f, SHOTGUN_DELAY, SND_SHOTGUN   },
+    /* WEAPON_RIFLE        */ { 0.09f, 1,               NULL,            3.0f, NULL,          SND_RIFLE     },
 };
 
 int weapon_is_ranged(WeaponType w) { return WEAPONS[w].pellets > 0; }
@@ -216,6 +217,7 @@ void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
         b->pos = melee_center(who, dir, b->halfLen);
         b->end = b->pos;
         b->timer = MELEE_TIME;
+        if (WEAPONS[who->weapon].sound != SND_NONE) audio_play(WEAPONS[who->weapon].sound);
     } else {
         /* um tiro gasta 1 de municao e solta 'pellets' balas, cada uma com a sua reta */
         const WeaponInfo *wi = &WEAPONS[who->weapon];
@@ -223,6 +225,7 @@ void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
         int k;
         if (who->ammo <= 0) return;
         who->ammo--;
+        audio_play(wi->sound);                   /* um som por tiro, nao por bala */
         for (k = 0; k < wi->pellets; k++) {
             float a = base;
             Vec2 d;
@@ -314,6 +317,7 @@ static int try_hit(Bullet *b)
 {
     Entity *hit = find_target(b);
     if (!hit) return 0;
+    if (b->kind == SHOT_MELEE) audio_play(b->effect == EFFECT_STUN ? SND_PUNCH : SND_BAT_HIT);
     if (b->effect == EFFECT_KILL) entity_kill(hit);
     else                          entity_stun(hit);
     finish(b);

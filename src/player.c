@@ -51,6 +51,7 @@ static void try_execute(void)
         if (e->alive && e->state == AI_STUNNED &&
             circle_vs_circle(pl->pos, pl->radius, e->pos, e->radius)) {
             pl->action = ACTION_EXECUTE;
+            audio_play(SND_EXECUTE);
             pl->actionDuration = pl->actionTimer = EXECUTE_TIME;
             pl->actionTarget = i;
             return;
