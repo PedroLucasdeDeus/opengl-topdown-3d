@@ -11,7 +11,7 @@
 #include <math.h>
 #include "game.h"
 
-#define PLAYER_SPEED   4.0f
+#define PLAYER_SPEED   4.5f
 
 /* Botoes de "um toque": age so no quadro em que o botao desce, nao enquanto segura. */
 static int prevRight = 0, prevSpace = 0;
