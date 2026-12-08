@@ -32,6 +32,9 @@ typedef struct {
     float        randomSpread;  /* desvio aleatorio extra de cada bala: +- graus */
     const float *delays;        /* atraso de cada bala depois do clique, em segundos (NULL = 0) */
     SoundId      sound;         /* som de cada ataque: disparo ou golpe (SND_NONE = mudo) */
+    float        reach;         /* corpo a corpo: comprimento da hitbox (1 = taco e punho) */
+    float        execute;       /* duracao da execucao com esta arma na mao, em segundos */
+    int          thrownKills;   /* arremessada: 1 = mata e some ao acertar; 0 = atordoa e cai */
 } WeaponInfo;
 
 /* Escopeta: uma entrada por bala nas duas listas (mesmo tamanho). Para mudar o
@@ -41,14 +44,19 @@ static const float SHOTGUN_PATTERN[] = { -9.0f, -6.0f, -3.0f, 0.0f, 3.0f, 6.0f, 
 static const float SHOTGUN_DELAY[]   = { 0.0f, 0.03f, 0.09f, 0.0f, 0.08f, 0.0f, 0.07f };
 #define SHOTGUN_PELLETS ((int)(sizeof SHOTGUN_PATTERN / sizeof SHOTGUN_PATTERN[0]))
 
-/* Uma linha por WeaponType, na ordem do enum. A municao cheia fica no game.h. */
-static const WeaponInfo WEAPONS[] = {
-    /* WEAPON_NONE (punho) */ { 0.30f, 0,               NULL,            0.0f, NULL,          SND_NONE      },
-    /* WEAPON_BAT          */ { 0.35f, 0,               NULL,            0.0f, NULL,          SND_BAT_SWING },
-    /* WEAPON_PISTOL       */ { 0.25f, 1,               NULL,            0.0f, NULL,          SND_PISTOL    },
-    /* WEAPON_SHOTGUN      */ { 0.80f, SHOTGUN_PELLETS, SHOTGUN_PATTERN, 2.0f, SHOTGUN_DELAY, SND_SHOTGUN   },
-    /* WEAPON_RIFLE        */ { 0.09f, 1,               NULL,            3.0f, NULL,          SND_RIFLE     },
+/* Uma linha por WeaponType, na ordem do enum. A municao cheia fica no game.h.
+ * Arma de fogo na execucao: o jogador a larga no chao e executa no punho (EXECUTE_TIME). */
+static const WeaponInfo WEAPONS[WEAPON_COUNT] = {
+    /*                        cooldown pellets          pattern          spread delays         sound          reach execute       thrownKills */
+    /* WEAPON_NONE (punho) */ { 0.30f, 0,               NULL,            0.0f, NULL,          SND_NONE,      1.0f, EXECUTE_TIME, 0 },
+    /* WEAPON_BAT          */ { 0.35f, 0,               NULL,            0.0f, NULL,          SND_BAT_SWING, 1.0f, 0.7f,         0 },
+    /* WEAPON_PISTOL       */ { 0.25f, 1,               NULL,            0.0f, NULL,          SND_PISTOL,    1.0f, EXECUTE_TIME, 0 },
+    /* WEAPON_SHOTGUN      */ { 0.80f, SHOTGUN_PELLETS, SHOTGUN_PATTERN, 2.0f, SHOTGUN_DELAY, SND_SHOTGUN,   1.0f, EXECUTE_TIME, 0 },
+    /* WEAPON_RIFLE        */ { 0.09f, 1,               NULL,            3.0f, NULL,          SND_RIFLE,     1.0f, EXECUTE_TIME, 0 },
+    /* WEAPON_KNIFE        */ { 0.20f, 0,               NULL,            0.0f, NULL,          SND_BAT_SWING, 0.7f, 0.5f,         1 },
 };
+
+float weapon_execute_time(WeaponType w) { return WEAPONS[w].execute; }
 
 int weapon_is_ranged(WeaponType w) { return WEAPONS[w].pellets > 0; }
 static int is_melee(WeaponType w)  { return !weapon_is_ranged(w); }
@@ -163,7 +171,8 @@ void stun_update(Entity *e, float dt)
 /* Meio comprimento da hitbox: o jogador alcanca mais longe que os inimigos. */
 static float melee_half_len(const Entity *who)
 {
-    return who == &g.player ? PLAYER_MELEE_HALF_LEN : ENEMY_MELEE_HALF_LEN;
+    float base = who == &g.player ? PLAYER_MELEE_HALF_LEN : ENEMY_MELEE_HALF_LEN;
+    return base * WEAPONS[who->weapon].reach;      /* faca: hitbox mais curta que a do taco */
 }
 
 /* Centro da hitbox corpo a corpo: colado na frente do corpo, na direcao dir. Se houver
@@ -261,7 +270,8 @@ void weapon_throw(Entity *who, Vec2 target, int fromPlayer)
     len = dist(who->pos, wall) - THROW_MARGIN;
     if (len < 0) len = 0;
 
-    b = new_bullet(fromPlayer, SHOT_THROWN, EFFECT_STUN, who->pos, dir);
+    b = new_bullet(fromPlayer, SHOT_THROWN, WEAPONS[who->weapon].thrownKills ? EFFECT_KILL : EFFECT_STUN,
+                   who->pos, dir);
     if (!b) return;
     b->end.x = who->pos.x + dir.x * len;
     b->end.y = who->pos.y + dir.y * len;
@@ -320,7 +330,8 @@ static int try_hit(Bullet *b)
     if (b->kind == SHOT_MELEE) audio_play(b->effect == EFFECT_STUN ? SND_PUNCH : SND_BAT_HIT);
     if (b->effect == EFFECT_KILL) entity_kill(hit);
     else                          entity_stun(hit);
-    finish(b);
+    if (b->kind == SHOT_THROWN && b->effect == EFFECT_KILL) b->alive = 0;   /* faca: some ao acertar */
+    else                                                    finish(b);
     return 1;
 }
 

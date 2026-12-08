@@ -50,9 +50,11 @@ static void try_execute(void)
         Entity *e = &g.enemies[i];
         if (e->alive && e->state == AI_STUNNED &&
             circle_vs_circle(pl->pos, pl->radius, e->pos, e->radius)) {
+            /* arma de fogo nao executa: cai no chao onde o jogador esta e ele usa o punho */
+            if (weapon_is_ranged(pl->weapon)) drop_weapon(pl);
             pl->action = ACTION_EXECUTE;
             audio_play(SND_EXECUTE);
-            pl->actionDuration = pl->actionTimer = EXECUTE_TIME;
+            pl->actionDuration = pl->actionTimer = weapon_execute_time(pl->weapon);
             pl->actionTarget = i;
             return;
         }
