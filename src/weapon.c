@@ -276,6 +276,7 @@ void weapon_throw(Entity *who, Vec2 target, int fromPlayer)
     b = new_bullet(fromPlayer, SHOT_THROWN, WEAPONS[who->weapon].thrownKills ? EFFECT_KILL : EFFECT_STUN,
                    who->pos, dir);
     if (!b) return;
+    audio_play(SND_THROW);
     b->end.x = who->pos.x + dir.x * len;
     b->end.y = who->pos.y + dir.y * len;
     b->vel.x = dir.x * THROW_SPEED;

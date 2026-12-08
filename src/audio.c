@@ -42,6 +42,7 @@ static const SoundInfo SOUNDS[SND_COUNT] = {
     [SND_PUNCH]     = { "audio/punch.flac",    1.0f },
     [SND_EXECUTE]   = { "audio/execute.flac",  1.0f },
     [SND_DODGE]     = { "audio/esquiva.wav",   0.5f },
+    [SND_THROW]     = { "audio/arremesso.mp3", 0.8f },
 };
 
 static ma_engine engine;
