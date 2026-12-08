@@ -51,7 +51,7 @@ xcode-select --install
 make run
 ```
 
-Não precisa de Homebrew nem de XQuartz: o jogo usa o GLUT do próprio macOS. As poucas funções
+Não precisa de Homebrew nem de XQuartz: o jogo usa o GLUT do próprio macOS. As duas funções
 da freeglut que ele não tem são feitas em `src/platform.h`.
 
 ## Verificação automática

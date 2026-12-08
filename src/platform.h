@@ -2,7 +2,8 @@
  *
  * Windows e Linux usam a freeglut (no Windows, a estatica de third_party/freeglut; no
  * Linux, a do sistema). O macOS usa o GLUT que ja vem no sistema, que nao tem tres funcoes
- * da freeglut que o jogo usa; elas sao feitas aqui com funcoes do GLUT padrao.
+ * da freeglut que o jogo usa (glutBitmapString e glutLeaveMainLoop); elas sao feitas aqui
+ * com funcoes do GLUT padrao.
  */
 #ifndef PLATFORM_H
 #define PLATFORM_H
@@ -18,13 +19,7 @@ static inline void glutBitmapString(void *font, const unsigned char *s)
     while (*s) glutBitmapCharacter(font, *s++);
 }
 
-/* Largura do texto em pixels: soma das larguras das letras. */
-static inline int glutBitmapLength(void *font, const unsigned char *s)
-{
-    int w = 0;
-    while (*s) w += glutBitmapWidth(font, *s++);
-    return w;
-}
+/* glutBitmapLength o GLUT da Apple ja tem. */
 
 /* O GLUT da Apple nao sai do laco principal: encerra o programa (o atexit fecha o audio). */
 #define glutLeaveMainLoop() exit(0)
