@@ -83,6 +83,7 @@ static void try_dodge(void)
     pl->action = ACTION_DODGE;
     pl->actionDuration = pl->actionTimer = DODGE_TIME;
     pl->dodgeCooldown = DODGE_COOLDOWN;
+    audio_play(SND_DODGE);
 }
 
 /* Avanca a acao em andamento. Retorna 1 enquanto o jogador estiver travado. */

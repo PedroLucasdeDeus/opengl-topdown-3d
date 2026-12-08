@@ -206,8 +206,9 @@ typedef enum {
     SND_BAT_HIT,                            /* taco acertou alguem */
     SND_PUNCH,                              /* soco acertou alguem */
     SND_EXECUTE,                            /* comeco da execucao */
+    SND_DODGE,                              /* comeco da esquiva */
     SND_NONE = -1,
-    SND_COUNT = SND_EXECUTE + 1
+    SND_COUNT = SND_DODGE + 1
 } SoundId;
 
 /* ---------- Jogo ---------- */
