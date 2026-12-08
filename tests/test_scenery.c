@@ -154,6 +154,37 @@ int main(void)
     CHECK(load_text("#####\n#..T#\n#####\n") == 0);                      /* sem jogador */
     CHECK(load_text("#####\n#@.T#\n#####\n---\nrota 3 1 -> 2 1\n") == 1);  /* e um arquivo valido passa */
 
+    /* ---------- espaco = vazio: fase que nao e retangular ---------- */
+    /* linha 0 recuada com espacos; linha 2 mais curta (o fim vira vazio); buraco em (3, 3) */
+    CHECK(load_text("   ####\n"
+                    "####..#\n"
+                    "#@...#\n"
+                    "#.. .###\n"
+                    "#...T..#\n"
+                    "########\n") == 1);
+    CHECK(lv->tiles[0][0] == TILE_VOID && lv->tiles[0][2] == TILE_VOID && lv->tiles[0][3] == TILE_WALL);
+    CHECK(lv->tiles[2][6] == TILE_VOID && lv->tiles[2][7] == TILE_VOID);   /* linha curta */
+    CHECK(lv->tiles[3][3] == TILE_VOID);
+    CHECK(level_is_solid(lv, 3, 3) && level_blocks_sight(lv, 3, 3));     /* bloqueia tudo */
+    CHECK(!line_of_sight(lv, pt(2.5f, 3.5f), pt(4.5f, 3.5f)));            /* visao e tiro param */
+    n = find_path(lv, pt(2.5f, 3.5f), pt(4.5f, 3.5f), path, PATH_MAX_LEN);
+    ok = n > 0;
+    for (i = 0; i < n; i++)
+        if ((int)floorf(path[i].x) == 3 && (int)floorf(path[i].y) == 3) ok = 0;
+    CHECK(ok);                                                            /* a BFS contorna o buraco */
+    CHECK(lv->tiles[2][1] == TILE_FLOOR && lv->tiles[4][4] == TILE_FLOOR); /* @ e inimigo continuam chao */
+    {
+        Vec2 q = pt(3.5f, 3.5f);                                          /* empurrado para fora do vazio */
+        resolve_circle_level(&q, 0.35f, lv);
+        CHECK(lv->tiles[(int)floorf(q.y)][(int)floorf(q.x)] != TILE_VOID);
+    }
+    CHECK(load_text("#@?#\n") == 0);                                      /* outro caractere ainda e erro */
+
+    /* faca: '5' no chao e 'F' inimigo */
+    CHECK(load_text("#@5F#\n") == 1);
+    CHECK(g.pickupCount == 1 && g.pickups[0].weapon == WEAPON_KNIFE);
+    CHECK(g.enemyCount == 1 && g.enemies[0].weapon == WEAPON_KNIFE);
+
     if (failures == 0) printf("testes de cenario passaram\n");
     return failures != 0;
 }

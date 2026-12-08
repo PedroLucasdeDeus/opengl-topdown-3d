@@ -28,7 +28,8 @@
 
 /* ---------- Armas e golpes ---------- */
 #define STUN_TIME       2.5f   /* atordoamento (punho, arma arremessada e, depois, portas) */
-#define EXECUTE_TIME    1.0f   /* jogador travado enquanto executa um inimigo derrubado */
+#define EXECUTE_TIME    1.0f   /* jogador travado enquanto executa um derrubado (punho; taco e faca
+                                  sao mais rapidos: coluna execute da tabela do weapon.c) */
 #define BULLET_RADIUS   0.06f
 #define THROW_RADIUS    0.15f
 /* Hitbox corpo a corpo: retangulo colado na frente do corpo. Meio comprimento (na
@@ -54,7 +55,8 @@
 typedef struct { float x, y; } Vec2;
 
 /* ---------- Fase ---------- */
-typedef enum { TILE_FLOOR, TILE_WALL, TILE_DOOR, TILE_PROP } TileType;   /* PROP = movel */
+/* PROP = movel; VOID = fora do mapa (espaco no arquivo): bloqueia tudo e nao e desenhado */
+typedef enum { TILE_FLOOR, TILE_WALL, TILE_DOOR, TILE_PROP, TILE_VOID } TileType;
 
 /* ---------- Cenario: pisos e moveis (tabelas no scenery.c) ----------
  * O piso de cada celula e o movel que esta nela vem do arquivo da fase (um caractere cada).
@@ -101,7 +103,8 @@ typedef struct {
 
 /* ---------- Armas e entidades ---------- */
 /* WEAPON_NONE = punho: corpo a corpo que atordoa em vez de matar. */
-typedef enum { WEAPON_NONE, WEAPON_BAT, WEAPON_PISTOL, WEAPON_SHOTGUN, WEAPON_RIFLE } WeaponType;
+typedef enum { WEAPON_NONE, WEAPON_BAT, WEAPON_PISTOL, WEAPON_SHOTGUN, WEAPON_RIFLE, WEAPON_KNIFE,
+               WEAPON_COUNT } WeaponType;
 
 /* Acao que trava a entidade por um tempo. O render usa o progresso
  * (1 - actionTimer / actionDuration) para animar; a logica nao depende do desenho. */
@@ -295,6 +298,7 @@ void weapon_throw(Entity *who, Vec2 target, int fromPlayer);   /* arremessa a ar
 int  melee_would_hit(const Entity *who, Vec2 target, const Entity *victim); /* golpe agora acertaria? */
 int  weapon_is_ranged(WeaponType w);    /* arma de fogo (pistola, escopeta, rifle) */
 void drop_weapon(Entity *e);            /* larga a arma atual no chao, com a municao que sobrou */
+float weapon_execute_time(WeaponType w); /* duracao da execucao com a arma na mao */
 int  is_hittable(const Entity *e);      /* vivo e de pe: derrubado so morre por execucao */
 void entity_stun(Entity *e);
 void entity_kill(Entity *e);
