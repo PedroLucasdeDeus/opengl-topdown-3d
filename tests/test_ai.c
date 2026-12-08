@@ -78,9 +78,17 @@ int main(void)
     CHECK(g.enemies[0].state == AI_CHASE);           /* A esta a 5 de distancia: ouve atraves da parede */
     CHECK(close_to(g.enemies[0].lastSeen.x, 6.5f, 0.001f));
     reset();
-    make_noise(pt(1.5f, 1.5f));                      /* A esta a ~10.05: fora do circulo de audicao */
+    /* barulho logo alem do raio de audicao de A (le o raio do inimigo: vale para qualquer
+     * balanceamento); B fica bem dentro do raio dele */
+    A = &g.enemies[0];
+    {
+        Vec2 noise = pt(A->pos.x - (A->hearingRadius + 0.05f), A->pos.y);
+        float dbx = noise.x - g.enemies[1].pos.x, dby = noise.y - g.enemies[1].pos.y;
+        CHECK(sqrtf(dbx * dbx + dby * dby) < g.enemies[1].hearingRadius);
+        make_noise(noise);
+    }
     CHECK(g.enemies[0].state == AI_PATROL);
-    CHECK(g.enemies[1].state == AI_CHASE);           /* B esta a ~6.3 */
+    CHECK(g.enemies[1].state == AI_CHASE);
 
     /* ---------- patrulha: ida e volta ---------- */
     reset();
