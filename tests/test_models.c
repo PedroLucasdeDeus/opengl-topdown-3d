@@ -38,8 +38,8 @@ int main(void)
         CHECK(size_x() <= span * 1.0f + 0.05f);                 /* cabe nas celulas */
         CHECK(size_z() <= 1.0f + 0.05f);
         CHECK(size_y() > 0.3f && size_y() < 2.0f);
-        CHECK(fabsf((md.min[0] + md.max[0]) / 2) < 0.01f);      /* centrado em x e z: o jogo poe no centro da celula */
-        CHECK(fabsf((md.min[2] + md.max[2]) / 2) < 0.01f);
+        CHECK(fabsf((md.min[0] + md.max[0]) / 2) < 0.01f);      /* centrado: o jogo poe no centro da celula */
+        CHECK(fabsf((md.min[2] + md.max[2]) / 2) < 0.06f);      /* em z tolera detalhe de um lado so (tanque, torneira, falantes) */
     }
 
     /* mesa, sofa e cama sao pecas de duas celulas */

@@ -91,6 +91,89 @@ def estante():
     return m
 
 
+# ---- Pecas que nenhum pacote tinha (cozinha, banheiro e boate): feitas aqui, no mesmo estilo grosso ----
+
+def geladeira():
+    m = Modelo("geladeira")
+    corpo = cor("gel_corpo", 0.86, 0.90, 0.92)
+    linha = cor("gel_linha", 0.55, 0.60, 0.64)
+    puxa = cor("gel_puxador", 0.35, 0.38, 0.42)
+    m.caixa(0, 0, 0, 0.88, 0.80, 1.40, corpo)
+    m.caixa(0, -0.405, 0.88, 0.88, 0.01, 0.03, linha)          # divisao entre freezer e porta
+    m.caixa(0.32, -0.42, 1.00, 0.05, 0.03, 0.28, puxa)
+    m.caixa(0.32, -0.42, 0.45, 0.05, 0.03, 0.34, puxa)
+    return m
+
+
+def fogao():
+    m = Modelo("fogao")
+    corpo = cor("fog_corpo", 0.26, 0.26, 0.30)
+    tampo = cor("fog_tampo", 0.15, 0.15, 0.18)
+    boca = cor("fog_boca", 0.05, 0.05, 0.06)
+    porta = cor("fog_porta", 0.36, 0.38, 0.44)
+    m.caixa(0, 0, 0, 0.88, 0.80, 0.82, corpo)
+    m.caixa(0, 0, 0.82, 0.88, 0.80, 0.04, tampo)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            m.cone(sx * 0.21, sy * 0.19, 0.86, 0.13, 0.11, 0.02, boca, lados=8)
+    m.caixa(0, -0.405, 0.12, 0.66, 0.01, 0.46, porta)
+    m.caixa(0, -0.42, 0.62, 0.50, 0.03, 0.04, tampo)
+    return m
+
+
+def pia():
+    m = Modelo("pia")
+    corpo = cor("pia_corpo", 0.80, 0.86, 0.92)
+    cuba = cor("pia_cuba", 0.45, 0.52, 0.60)
+    torn = cor("pia_torneira", 0.70, 0.72, 0.76)
+    m.caixa(0, 0, 0, 0.78, 0.76, 0.78, corpo)
+    m.caixa(0, 0, 0.78, 0.78, 0.76, 0.07, corpo)
+    m.caixa(0, -0.02, 0.84, 0.52, 0.40, 0.02, cuba)
+    m.caixa(0, 0.28, 0.85, 0.05, 0.05, 0.14, torn)
+    m.caixa(0, 0.21, 0.97, 0.05, 0.14, 0.04, torn)
+    return m
+
+
+def vaso():
+    m = Modelo("vaso")
+    louca = cor("vaso_louca", 0.92, 0.94, 0.96)
+    sombra = cor("vaso_sombra", 0.62, 0.68, 0.74)
+    m.cone(0, -0.05, 0, 0.20, 0.27, 0.34, louca, lados=8)
+    m.cone(0, -0.05, 0.34, 0.27, 0.27, 0.05, louca, lados=8)
+    m.cone(0, -0.05, 0.39, 0.19, 0.19, 0.01, sombra, lados=8)
+    m.caixa(0, 0.22, 0.20, 0.36, 0.16, 0.30, louca)
+    m.caixa(0, 0.22, 0.50, 0.38, 0.18, 0.04, sombra)
+    return m
+
+
+def banheira():
+    m = Modelo("banheira")
+    louca = cor("ban_louca", 0.86, 0.92, 0.96)
+    fundo = cor("ban_fundo", 0.55, 0.72, 0.84)
+    m.caixa(0, 0, 0, 0.92, 0.92, 0.12, louca)
+    m.caixa(0, -0.43, 0.12, 0.92, 0.08, 0.40, louca)
+    m.caixa(0, 0.43, 0.12, 0.92, 0.08, 0.40, louca)
+    m.caixa(-0.43, 0, 0.12, 0.08, 0.80, 0.40, louca)
+    m.caixa(0.43, 0, 0.12, 0.08, 0.80, 0.40, louca)
+    m.caixa(0, 0, 0.12, 0.78, 0.78, 0.02, fundo)
+    return m
+
+
+def caixa_de_som():
+    m = Modelo("caixadesom")
+    corpo = cor("som_corpo", 0.14, 0.12, 0.22)
+    cone_c = cor("som_cone", 0.30, 0.28, 0.42)
+    aro = cor("som_aro", 0.70, 0.20, 0.60)
+    m.caixa(0, 0, 0, 0.84, 0.70, 1.30, corpo)
+    # dois falantes na frente (-Y): aro rosa com o cone escuro por dentro
+    m.caixa(0, -0.355, 0.10, 0.50, 0.02, 0.50, aro)
+    m.caixa(0, -0.365, 0.16, 0.38, 0.02, 0.38, cone_c)
+    m.caixa(0, -0.355, 0.75, 0.36, 0.02, 0.36, aro)
+    m.caixa(0, -0.365, 0.80, 0.26, 0.02, 0.26, cone_c)
+    return m
+
+
 if __name__ == "__main__":
-    for fazer in (mesa, balcao, caixas, sofa, estante):
+    # mesa, sofa, estante e caixas agora vem do pacote (modelos/converter.py); aqui so o que nao havia
+    for fazer in (balcao, geladeira, fogao, pia, vaso, banheira, caixa_de_som):
         print("gerado:", fazer().exportar())

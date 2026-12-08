@@ -1,0 +1,16 @@
+Modelos 3D do jogo (assets/models/*.obj). Gerados por modelos/converter.py (pacotes) e
+modelos/moveis.py (pecas proprias) a partir dos originais em modelos/originais/ (fora do Git).
+
+Moveis: mesa, sofa, cama, estante, armario, caixas
+  Pacote "low poly furniture" de mabaci, https://opengameart.org/ (usuario mabaci).
+  Licenca CC0 1.0 (dominio publico). Mudancas: so escala e cor chapada no lugar da textura.
+
+Armas: pistola, escopeta, rifle, faca (baioneta)
+  "Ultimate Gun Pack" de Quaternius, https://quaternius.com/ . Licenca CC0 (conferir na pagina do pacote).
+  Pistol_1, Shotgun_2, AssaultRifle_1 e Bayonet. Mudancas: so escala e cor.
+
+Taco
+  baseball_bat_psx.glb. PENDENTE: anotar o autor e a licenca (o arquivo veio sem eles).
+
+Pecas proprias da dupla (feitas no Blender por script): balcao, geladeira, fogao, pia, vaso (sanitario),
+banheira e caixa de som.
