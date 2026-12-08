@@ -1,7 +1,7 @@
 /* platform.h - o unico lugar com diferenca entre Windows, Linux e macOS.
  *
  * Windows e Linux usam a freeglut (no Windows, a estatica de third_party/freeglut; no
- * Linux, a do sistema). O macOS usa o GLUT que ja vem no sistema, que nao tem tres funcoes
+ * Linux, a do sistema). O macOS usa o GLUT que ja vem no sistema, que nao tem duas funcoes
  * da freeglut que o jogo usa (glutBitmapString e glutLeaveMainLoop); elas sao feitas aqui
  * com funcoes do GLUT padrao.
  */
