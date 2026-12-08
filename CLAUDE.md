@@ -65,7 +65,10 @@
 - 07/12: polimento, capturas, relatório.
 - 08/12: revisão, .zip e envio pela manhã.
 
-## Como compilar (Windows)
+## Como compilar (Windows, Linux e macOS)
+- Um `Makefile` só detecta o sistema (`$(OS)` no Windows, `uname -s` nos outros): os comandos são os mesmos nos três (`make`, `make run`, `make test`, `make clean`). Instalação de cada sistema no `README.md`: Linux `freeglut3-dev` (ou `freeglut-devel`); macOS só `xcode-select --install`.
+- `src/platform.h` é o único lugar com diferença entre sistemas: no macOS inclui `<GLUT/glut.h>` (GLUT do sistema, sem Homebrew nem XQuartz) e implementa o que ele não tem da freeglut (`glutBitmapString` e `glutBitmapLength` letra por letra; `glutLeaveMainLoop` vira `exit(0)`); nos outros inclui `<GL/freeglut.h>`. Ao usar uma função nova da freeglut que não existe no GLUT padrão, implementar ali também.
+- GitHub Actions (`.github/workflows/build.yml`) compila e roda `make test` em Linux, macOS e Windows (MSYS2 MINGW64, que usa a msvcrt como a freeglut estática) a cada push e PR.
 - Compilador: w64devkit (gcc + make portátil, https://github.com/skeeto/w64devkit), fora do repositório. Os dois Pedros usam ele. Pastas em uso: `C:\Users\Pedro\tools\w64devkit` e `C:\Users\super\tools\w64devkit` (versão 2.12.0).
 - freeglut 3.8.0 compilado como biblioteca estática e versionado em `third_party/freeglut/` (sem DLL).
 - No PowerShell, na raiz do projeto (troque a pasta pela da sua máquina): `$env:Path = "C:\Users\Pedro\tools\w64devkit\bin;$env:Path"; make run`

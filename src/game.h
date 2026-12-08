@@ -15,7 +15,7 @@
 #ifndef GAME_H
 #define GAME_H
 
-#include <GL/freeglut.h>
+#include "platform.h"     /* GLUT/OpenGL de cada sistema (Windows, Linux, macOS) */
 
 /* ---------- Limites ---------- */
 #define LEVEL_MAX_W   48

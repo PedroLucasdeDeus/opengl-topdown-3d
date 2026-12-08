@@ -1,0 +1,46 @@
+# Compila o jogo e roda os testes em Linux, macOS e Windows a cada push e PR.
+# Assim um sistema que quebre aparece no proprio PR, mesmo sem ninguem ter aquele sistema.
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Instalar freeglut
+        run: sudo apt-get update && sudo apt-get install -y freeglut3-dev
+      - name: Compilar
+        run: make
+      - name: Testes
+        run: make test
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compilar
+        run: make
+      - name: Testes
+        run: make test
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+      # MINGW64 usa a msvcrt, a mesma biblioteca C da freeglut estatica do repositorio
+      # (o ambiente UCRT64 do MSYS2 nao liga com ela; ver CLAUDE.md)
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          install: mingw-w64-x86_64-gcc make
+      - name: Compilar
+        run: make
+      - name: Testes
+        run: make test
