@@ -1,0 +1,25 @@
+Modelos 3D do jogo (assets/models/*.obj). Gerados por modelos/converter.py (pacotes) e
+modelos/moveis.py (pecas proprias) a partir dos originais em modelos/originais/ (fora do Git).
+
+Moveis: mesa, sofa, cama, estante, armario, caixas
+  Pacote "low poly furniture" de mabaci, https://opengameart.org/ (usuario mabaci).
+  Licenca CC0 1.0 (dominio publico). Mudancas: so escala e cor chapada no lugar da textura.
+
+Armas: pistola, escopeta, rifle, faca (baioneta)
+  "Ultimate Gun Pack" de Quaternius, https://quaternius.com/ . Licenca CC0 (conferir na pagina do pacote).
+  Pistol_1, Shotgun_2, AssaultRifle_1 e Bayonet. Mudancas: so escala e cor.
+
+Taco
+  "Old Wooden Baseball Bat" de LonesomeDucky, https://opengameart.org/ (versao PSX, baseball_bat_psx.glb, 84 triangulos).
+  Licenca CC0 1.0 (dominio publico). Mudancas: so escala e cor.
+
+Pecas proprias da dupla (feitas no Blender por script): balcao, geladeira, fogao, pia, vaso (sanitario),
+banheira e caixa de som.
+
+Porta (porta.obj, textura assets/textures/porta.tga)
+  Pacote "DoorsAsset" de TheLoafbrr (porta Door_2, atlas "Base Color Brown"). Licenca CC0 (conferir na pagina do pacote).
+  Mudancas: so escala (1,0 x 1,5 x 0,12) e atlas reduzido para 512 px.
+
+Texturas (assets/textures/*.tga, geradas por modelos/texturas.py)
+  liso, azulejo, carpete, xadrez, pista e parede: procedurais, feitas pela dupla (ruido e padroes em numpy).
+  madeira: baseada no wood5.png do pacote de moveis de mabaci (CC0), em tons de cinza.

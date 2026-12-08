@@ -76,7 +76,8 @@ typedef struct {
     float       height;           /* altura da caixa de teste */
     float       size;             /* lado da base da caixa, ate 1.0 (a celula) */
     float       color[3];
-    const char *model;            /* futuro: arquivo .obj (NULL = caixa) */
+    const char *model;            /* arquivo .obj (NULL = caixa de cor) */
+    int         span;             /* celulas de largura do modelo em x (0 ou 1 = uma; 2 = duas) */
 } PropInfo;
 
 typedef struct {
@@ -249,6 +250,24 @@ int  level_load(Level *lv, const char *path);  /* 1 = ok; tambem cria inimigos e
 int  level_is_solid(const Level *lv, int tx, int ty);       /* bloqueia o movimento (parede, porta fechada, movel) */
 int  level_blocks_sight(const Level *lv, int tx, int ty);   /* bloqueia tiro e visao (nao: movel baixo) */
 Vec2 tile_center(int tx, int ty);
+
+/* ---------- texture.c (A): leitor de TGA, sem OpenGL (a textura e criada no render.c) ---------- */
+#define TEX_MAX_SIDE 512
+typedef struct { int w, h; unsigned char *rgba; } TexImage;   /* rgba: buffer interno, vale ate a proxima chamada */
+int tga_load(const char *path, TexImage *out);                /* 1 = ok (TGA tipo 2, 24 ou 32 bits) */
+
+/* ---------- model.c (A): leitor de .obj, sem OpenGL (a display list e criada no render.c) ---------- */
+#define MODEL_MAX_TRIS 4096
+typedef struct {
+    int   tris;
+    float pos[MODEL_MAX_TRIS][9];    /* 3 vertices x (x,y,z) por triangulo */
+    float nor[MODEL_MAX_TRIS][9];    /* uma normal por vertice */
+    float col[MODEL_MAX_TRIS][3];    /* cor chapada do triangulo (Kd do .mtl) */
+    float uv[MODEL_MAX_TRIS][6];     /* coordenadas de textura (u,v) dos 3 vertices; so com 'texture' */
+    char  texture[96];               /* caminho do .tga (map_Kd do .mtl); vazio = so cor chapada */
+    float min[3], max[3];            /* caixa que envolve o modelo */
+} ModelData;
+int model_parse(const char *path, ModelData *out);   /* 1 = ok; 0 = arquivo ausente ou invalido */
 
 /* ---------- scenery.c (A): tabelas de pisos e moveis ---------- */
 int  floor_count(void);
