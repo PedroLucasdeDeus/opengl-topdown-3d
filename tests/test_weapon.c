@@ -404,7 +404,7 @@ int main(void)
     g.input.keys['d'] = 0;
     CHECK(g.player.action == ACTION_DODGE && g.player.dodgeCooldown > 0);
     CHECK(!is_hittable(&g.player));                         /* invulneravel no comeco */
-    run(DODGE_IFRAMES + 0.05f);
+    run(DODGE_IFRAMES + 0.01f);
     CHECK(g.player.action == ACTION_DODGE && is_hittable(&g.player));   /* i-frames acabaram, ainda esquivando */
     run(0.2f);
     CHECK(g.player.action == ACTION_NONE);

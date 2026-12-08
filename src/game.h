@@ -58,7 +58,7 @@
  * novo apos DODGE_COOLDOWN, contado a partir do inicio da esquiva. */
 #define DODGE_TIME      0.30f
 #define DODGE_SPEED     9.0f    /* 9.0 * 0.30 = 2.7 celulas */
-#define DODGE_IFRAMES   0.20f
+#define DODGE_IFRAMES   0.25f
 #define DODGE_COOLDOWN  1.20f
 
 /* ---------- Basico ---------- */
