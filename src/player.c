@@ -7,6 +7,8 @@
  *                cima de uma arma no chao, pega ela
  *  espaco        executa o inimigo derrubado embaixo do jogador (trava o jogador por
  *                EXECUTE_TIME; so a execucao mata um inimigo derrubado)
+ *  E             esquiva: pulo rapido na direcao do WASD com invulnerabilidade curta (i-frames),
+ *                recarga de DODGE_COOLDOWN (constantes no game.h)
  */
 #include <math.h>
 #include "game.h"
@@ -14,7 +16,7 @@
 #define PLAYER_SPEED   4.5f
 
 /* Botoes de "um toque": age so no quadro em que o botao desce, nao enquanto segura. */
-static int prevRight = 0, prevSpace = 0;
+static int prevRight = 0, prevSpace = 0, prevDodge = 0;
 
 static Pickup *pickup_under_player(void)
 {
@@ -61,11 +63,44 @@ static void try_execute(void)
     }
 }
 
+/* Comeca a esquiva: direcao do WASD (parado: a da mira). So fora de outra acao e sem recarga. */
+static void try_dodge(void)
+{
+    Entity *pl = &g.player;
+    Vec2 d = { 0, 0 };
+    float len;
+
+    if (pl->dodgeCooldown > 0) return;
+    if (g.input.keys['w']) d.y -= 1;
+    if (g.input.keys['s']) d.y += 1;
+    if (g.input.keys['a']) d.x -= 1;
+    if (g.input.keys['d']) d.x += 1;
+    len = sqrtf(d.x * d.x + d.y * d.y);
+    if (len == 0) { d.x = cosf(pl->angle); d.y = sinf(pl->angle); len = 1.0f; }
+    pl->dodgeDir.x = d.x / len;
+    pl->dodgeDir.y = d.y / len;
+    pl->legsAngle = atan2f(pl->dodgeDir.y, pl->dodgeDir.x);
+    pl->action = ACTION_DODGE;
+    pl->actionDuration = pl->actionTimer = DODGE_TIME;
+    pl->dodgeCooldown = DODGE_COOLDOWN;
+}
+
 /* Avanca a acao em andamento. Retorna 1 enquanto o jogador estiver travado. */
 static int update_action(float dt)
 {
     Entity *pl = &g.player;
     if (pl->action == ACTION_NONE) return 0;
+
+    if (pl->action == ACTION_DODGE) {
+        /* desliza em linha reta, parando nas paredes; a mira continua seguindo o mouse */
+        pl->pos.x += pl->dodgeDir.x * DODGE_SPEED * dt;
+        pl->pos.y += pl->dodgeDir.y * DODGE_SPEED * dt;
+        pl->walkPhase += DODGE_SPEED * dt;
+        resolve_circle_level(&pl->pos, pl->radius, &g.level);
+        pl->angle = atan2f(g.input.mouseWorld.y - pl->pos.y, g.input.mouseWorld.x - pl->pos.x);
+        pl->actionTimer -= dt;
+        if (pl->actionTimer <= 0) pl->action = ACTION_NONE;
+    }
 
     if (pl->action == ACTION_EXECUTE) {
         Entity *t = &g.enemies[pl->actionTarget];
@@ -104,11 +139,14 @@ void player_update(float dt)
     Entity *pl = &g.player;
     int rightPressed = g.input.mouseRight && !prevRight;
     int spacePressed = g.input.keys[' '] && !prevSpace;
+    int dodgePressed = g.input.keys['e'] && !prevDodge;
     prevRight = g.input.mouseRight;
     prevSpace = g.input.keys[' '];
+    prevDodge = g.input.keys['e'];
 
     if (!pl->alive) return;
     if (pl->cooldown > 0) pl->cooldown -= dt;
+    if (pl->dodgeCooldown > 0) pl->dodgeCooldown -= dt;
 
     if (pl->state == AI_STUNNED) { stun_update(pl, dt); return; }
     if (update_action(dt)) return;           /* travado: nao anda, nao mira, nao ataca */
@@ -119,4 +157,5 @@ void player_update(float dt)
     if (g.input.mouseLeft) weapon_attack(pl, g.input.mouseWorld, 1);
     if (rightPressed)      swap_weapon();
     if (spacePressed)      try_execute();
+    if (dodgePressed)      try_dodge();
 }

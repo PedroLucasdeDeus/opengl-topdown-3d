@@ -51,6 +51,16 @@
 #define DOOR_OPEN_SPEED  8.0f  /* open vai de 0 a 1 (e volta) em ~0.12 s */
 #define DOOR_CLOSE_DELAY 1.5f  /* tempo aberta, com a passagem livre, antes de fechar */
 
+/* ---------- Esquiva (tecla E; mecanica criativa) ----------
+ * Pulo rapido na direcao do WASD (parado: na direcao da mira). Nos primeiros DODGE_IFRAMES
+ * segundos o jogador e invulneravel (i-frames): bala, golpe e arma arremessada passam por ele.
+ * Depois ainda desliza ate DODGE_TIME (vulneravel, sem poder atacar) e so pode esquivar de
+ * novo apos DODGE_COOLDOWN, contado a partir do inicio da esquiva. */
+#define DODGE_TIME      0.30f
+#define DODGE_SPEED     9.0f    /* 9.0 * 0.30 = 2.7 celulas */
+#define DODGE_IFRAMES   0.20f
+#define DODGE_COOLDOWN  1.20f
+
 /* ---------- Basico ---------- */
 typedef struct { float x, y; } Vec2;
 
@@ -108,7 +118,7 @@ typedef enum { WEAPON_NONE, WEAPON_BAT, WEAPON_PISTOL, WEAPON_SHOTGUN, WEAPON_RI
 
 /* Acao que trava a entidade por um tempo. O render usa o progresso
  * (1 - actionTimer / actionDuration) para animar; a logica nao depende do desenho. */
-typedef enum { ACTION_NONE, ACTION_EXECUTE } ActionType;
+typedef enum { ACTION_NONE, ACTION_EXECUTE, ACTION_DODGE } ActionType;
 
 typedef enum {
     AI_PATROL,    /* vai e volta entre start e goal */
@@ -134,6 +144,8 @@ typedef struct {
     float      actionTimer;    /* tempo restante da acao */
     float      actionDuration; /* duracao total (para calcular o progresso da animacao) */
     int        actionTarget;   /* indice do inimigo alvo (execucao) */
+    Vec2       dodgeDir;       /* direcao (unitaria) da esquiva em andamento */
+    float      dodgeCooldown;  /* tempo ate poder esquivar de novo (so o jogador usa) */
 
     /* usado so pelos inimigos (state e stateTimer tambem marcam o jogador atordoado) */
     AIState    state;

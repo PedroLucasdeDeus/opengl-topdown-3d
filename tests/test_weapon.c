@@ -28,6 +28,15 @@ static void run(float seconds)
     }
 }
 
+/* Aperta e solta a tecla de esquiva (E): a acao so comeca no quadro em que a tecla desce. */
+static void press_dodge(void)
+{
+    g.input.keys['e'] = 1;
+    run(1.0f / 60);
+    g.input.keys['e'] = 0;
+    run(1.0f / 60);
+}
+
 static void reset(void)
 {
     int i;
@@ -387,6 +396,73 @@ int main(void)
             }
         }
     }
+
+    /* esquiva (tecla E): anda DODGE_SPEED * DODGE_TIME, i-frames so no comeco, recarga, parede */
+    reset();
+    g.input.keys['d'] = 1;
+    press_dodge();
+    g.input.keys['d'] = 0;
+    CHECK(g.player.action == ACTION_DODGE && g.player.dodgeCooldown > 0);
+    CHECK(!is_hittable(&g.player));                         /* invulneravel no comeco */
+    run(DODGE_IFRAMES + 0.05f);
+    CHECK(g.player.action == ACTION_DODGE && is_hittable(&g.player));   /* i-frames acabaram, ainda esquivando */
+    run(0.2f);
+    CHECK(g.player.action == ACTION_NONE);
+    CHECK(close_to(g.player.pos.x, 1.5f + DODGE_SPEED * DODGE_TIME, 0.25f) && close_to(g.player.pos.y, 1.5f, 1e-3f));
+    press_dodge();                                          /* ainda em recarga: nao esquiva */
+    CHECK(g.player.action == ACTION_NONE);
+    run(DODGE_COOLDOWN);
+    press_dodge();
+    CHECK(g.player.action == ACTION_DODGE);                 /* recarga acabou */
+
+    /* a parede para o corpo; parado, a esquiva segue a mira */
+    reset();
+    g.input.keys['w'] = 1;
+    press_dodge();
+    g.input.keys['w'] = 0;
+    run(DODGE_TIME + 0.1f);
+    CHECK(g.player.pos.y >= 1.0f + g.player.radius - 1e-3f && g.player.pos.y < 1.5f);
+    reset();
+    press_dodge();                                          /* sem WASD: mira para +x (mouse a direita) */
+    run(DODGE_TIME + 0.1f);
+    CHECK(g.player.pos.x > 1.5f + DODGE_SPEED * DODGE_TIME - 0.3f);
+
+    /* bala de inimigo no comeco da esquiva passa; o mesmo tiro sem esquiva mata */
+    reset();
+    e = &g.enemies[0];
+    e->pos.x = 5.5f; e->pos.y = 1.5f;
+    e->weapon = WEAPON_PISTOL; e->ammo = PISTOL_AMMO;
+    g.input.keys['w'] = 1;
+    press_dodge();
+    g.input.keys['w'] = 0;
+    weapon_attack(e, g.player.pos, 0);
+    run(0.3f);
+    CHECK(g.player.alive);
+    reset();
+    e = &g.enemies[0];
+    e->pos.x = 5.5f; e->pos.y = 1.5f;
+    e->weapon = WEAPON_PISTOL; e->ammo = PISTOL_AMMO;
+    weapon_attack(e, g.player.pos, 0);
+    run(0.3f);
+    CHECK(!g.player.alive);
+
+    /* durante a esquiva nao ataca; a execucao em andamento bloqueia a esquiva */
+    reset();
+    press_dodge();
+    g.input.mouseLeft = 1;
+    run(0.05f);
+    g.input.mouseLeft = 0;
+    {
+        int vivos = 0;
+        for (i = 0; i < MAX_BULLETS; i++) if (g.bullets[i].alive) vivos++;
+        CHECK(vivos == 0);                                  /* nenhum golpe saiu */
+    }
+    reset();
+    g.player.action = ACTION_EXECUTE;
+    g.player.actionTimer = g.player.actionDuration = 1.0f;
+    g.player.actionTarget = 0;
+    press_dodge();
+    CHECK(g.player.action == ACTION_EXECUTE);
 
     if (failures == 0) printf("testes de armas passaram\n");
     return failures != 0;

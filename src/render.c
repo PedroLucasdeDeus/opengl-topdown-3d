@@ -416,9 +416,31 @@ static void draw_player(void)
     const Entity *pl = &g.player;
     float height = 1.0f;
 
+    float roll = 0.0f;           /* esquiva: giro do corpo, de 0 a 360 graus */
+
     if (!pl->alive) return;
+    if (pl->action == ACTION_DODGE) {
+        /* rastro: tres copias transparentes para tras, sem luz, so enquanto dura a esquiva */
+        int k;
+        glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT);
+        glDisable(GL_LIGHTING);
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        for (k = 1; k <= 3; k++) {
+            glColor4f(1.0f, 0.5f, 0.8f, 0.35f - 0.09f * k);
+            glPushMatrix();
+            glTranslatef(pl->pos.x - pl->dodgeDir.x * 0.4f * k, 0.4f, pl->pos.y - pl->dodgeDir.y * 0.4f * k);
+            glutSolidCube(0.6);
+            glPopMatrix();
+        }
+        glPopAttrib();
+        roll = 360.0f * (1.0f - pl->actionTimer / pl->actionDuration);
+        height = 0.75f;
+    }
     glPushMatrix();
     glColor3f(1.0f, 0.2f, 0.6f);
+    if (pl->action == ACTION_DODGE && pl->actionDuration - pl->actionTimer < DODGE_IFRAMES)
+        glColor3f(0.6f, 0.95f, 1.0f);            /* azul claro enquanto invulneravel (i-frames) */
     if (pl->action == ACTION_EXECUTE) {
         /* gancho de animacao: progresso de 0 a 1. Por enquanto, agachado e piscando. */
         float progress = 1.0f - pl->actionTimer / pl->actionDuration;
@@ -426,6 +448,8 @@ static void draw_player(void)
         if (fmodf(progress * 8.0f, 1.0f) < 0.5f) glColor3f(1.0f, 1.0f, 1.0f);
     }
     glTranslatef(pl->pos.x, 0.35f * height + 0.15f, pl->pos.y);
+    if (roll != 0.0f)                            /* cambalhota ao longo da direcao da esquiva */
+        glRotatef(roll, pl->dodgeDir.y, 0, -pl->dodgeDir.x);
     glRotatef(-pl->angle * 57.29578f, 0, 1, 0);  /* angulo 0 = +x */
     glPushMatrix();
     glScalef(1.0f, height, 1.0f);
@@ -592,6 +616,13 @@ static void draw_hud(void)
     snprintf(buf, sizeof buf, "Fase %d - %s   Inimigos: %d/%d", g.levelIndex + 1,
              level_name(g.levelIndex), enemies_alive(), g.enemyCount);
     draw_text(12, h - 52, 0.8f, 0.8f, 1.0f, buf);
+
+    if (pl->dodgeCooldown > 0)
+        snprintf(buf, sizeof buf, "Esquiva [E]: %.1f s", pl->dodgeCooldown);
+    else
+        snprintf(buf, sizeof buf, "Esquiva [E]: pronta");
+    if (pl->dodgeCooldown > 0) draw_text(12, h - 78, 0.6f, 0.6f, 0.6f, buf);
+    else                       draw_text(12, h - 78, 0.6f, 0.95f, 1.0f, buf);
 
     if (g.state == STATE_DEAD) {
         dim_screen(w, h);

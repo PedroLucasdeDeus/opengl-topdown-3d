@@ -128,6 +128,9 @@ static void drop_pickup(Vec2 pos, WeaponType w, int ammo)
 
 int is_hittable(const Entity *e)
 {
+    /* i-frames da esquiva: so os primeiros DODGE_IFRAMES segundos da acao */
+    if (e->action == ACTION_DODGE && e->actionDuration - e->actionTimer < DODGE_IFRAMES)
+        return 0;
     return e->alive && e->state != AI_STUNNED && e->state != AI_DEAD;
 }
 
