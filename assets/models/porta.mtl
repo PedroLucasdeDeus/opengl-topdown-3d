@@ -1,0 +1,5 @@
+# gerado por modelos/converter.py (cores de tela)
+newmtl cffffff
+Kd 1.0000 1.0000 1.0000
+map_Kd ../textures/porta.tga
+

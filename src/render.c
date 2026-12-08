@@ -23,11 +23,12 @@ void render_init(void)
 
     glEnable(GL_LIGHTING);
     glEnable(GL_LIGHT0);
+    glEnable(GL_LIGHT1);
     glEnable(GL_COLOR_MATERIAL);
     glColorMaterial(GL_FRONT, GL_AMBIENT_AND_DIFFUSE);
     glEnable(GL_NORMALIZE);
 
-    GLfloat ambient[] = { 0.25f, 0.20f, 0.35f, 1.0f };
+    GLfloat ambient[] = { 0.28f, 0.25f, 0.34f, 1.0f };   /* mais claro: as texturas aparecem */
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
 }
 
@@ -52,25 +53,77 @@ static void set_camera(void)
     glGetIntegerv(GL_VIEWPORT, viewport);
 }
 
+/* ---------- texturas ----------
+ * O texture.c le o .tga; aqui a imagem vira textura do OpenGL (com mipmaps, repetindo nas bordas).
+ * 'pixelado' = 1 amplia sem suavizar (pisos e paredes ficam com cara de pixel, como o low poly);
+ * 0 suaviza (a porta, cujo atlas e reduzido). Cada arquivo e lido uma vez. */
+#define TEX_CACHE 24
+typedef struct { const char *path; GLuint id; } TexSlot;
+static TexSlot texSlots[TEX_CACHE];
+
+static GLuint get_texture(const char *path, int pixelado)
+{
+    int i;
+    TexImage img;
+    GLuint id;
+    for (i = 0; i < TEX_CACHE && texSlots[i].path; i++)
+        if (strcmp(texSlots[i].path, path) == 0) return texSlots[i].id;
+    if (i == TEX_CACHE) return 0;
+    texSlots[i].path = path;
+    if (!tga_load(path, &img)) {
+        fprintf(stderr, "textura: nao abriu %s\n", path);
+        return 0;
+    }
+    glGenTextures(1, &id);
+    glBindTexture(GL_TEXTURE_2D, id);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, pixelado ? GL_NEAREST : GL_LINEAR);
+    gluBuild2DMipmaps(GL_TEXTURE_2D, GL_RGBA, img.w, img.h, GL_RGBA, GL_UNSIGNED_BYTE, img.rgba);
+    texSlots[i].id = id;
+    return id;
+}
+
+/* A textura do piso e clara e acinzentada; a cor da tabela a escurece. Este fator a clareia de volta. */
+#define FLOOR_TINT 1.5f
+
+/* Piso: cada celula leva a textura do seu tipo (FloorInfo.texture), girada por um sorteio fixo da
+ * celula para a repeticao nao aparecer, e multiplicada pela cor da tabela (alternando colorA e
+ * colorB, o xadrez de antes): a mesma textura vira madeira escura, azulejo azul etc. */
 static void draw_floor(void)
 {
+    static const float U[4] = { 0, 0, 1, 1 }, V[4] = { 0, 1, 1, 0 };
     int x, z;
+    GLuint bound = 0;
     glNormal3f(0, 1, 0);
-    glBegin(GL_QUADS);
     for (z = 0; z < g.level.h; z++) {
         for (x = 0; x < g.level.w; x++) {
             const FloorInfo *fl;
+            GLuint tex;
+            const float *col;
+            int k, rot;
             if (g.level.tiles[z][x] == TILE_WALL) continue;
-            fl = floor_info(g.level.floorKind[z][x]);    /* cor do piso: depois vira textura */
-            if ((x + z) & 1) glColor3fv(fl->colorA);
-            else             glColor3fv(fl->colorB);
-            glVertex3f((float)x,     0, (float)z);
-            glVertex3f((float)x,     0, (float)z + 1);
-            glVertex3f((float)x + 1, 0, (float)z + 1);
-            glVertex3f((float)x + 1, 0, (float)z);
+            fl = floor_info(g.level.floorKind[z][x]);
+            col = ((x + z) & 1) ? fl->colorA : fl->colorB;
+            tex = fl->texture ? get_texture(fl->texture, 1) : 0;
+            if (tex != bound) {
+                if (tex) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, tex); }
+                else     glDisable(GL_TEXTURE_2D);
+                bound = tex;
+            }
+            glColor3f(col[0] * FLOOR_TINT, col[1] * FLOOR_TINT, col[2] * FLOOR_TINT);
+            rot = (int)((((unsigned)x * 73856093u) ^ ((unsigned)z * 19349663u)) >> 4) & 3;
+            glBegin(GL_QUADS);
+            for (k = 0; k < 4; k++) {
+                int q = (k + rot) & 3;
+                glTexCoord2f(U[q], V[q]);
+                glVertex3f((float)x + U[k], 0, (float)z + V[k]);
+            }
+            glEnd();
         }
     }
-    glEnd();
+    glDisable(GL_TEXTURE_2D);
 }
 
 /* Caixa com centro em (cx, cz), base no chao, tamanhos sx/sy/sz. */
@@ -83,14 +136,76 @@ static void draw_box(float cx, float cz, float sx, float sy, float sz)
     glPopMatrix();
 }
 
+/* Paredes: textura de tijolo nos lados que dao para o interior, tampo liso mais escuro. A cor de
+ * cada parede vem do piso da celula vizinha (cozinha azulejo, quarto carpete...), entao cada
+ * ambiente tem a sua cor de parede em vez de um roxo so. */
+#define WALL_HEIGHT 1.6f
+
+static void wall_tint(int x, int z, float out[3])
+{
+    static const int DX[4] = { 1, -1, 0, 0 }, DZ[4] = { 0, 0, 1, -1 };
+    int d, c;
+    out[0] = 0.45f; out[1] = 0.30f; out[2] = 0.70f;              /* sem vizinho de piso: roxo de antes */
+    for (d = 0; d < 4; d++) {
+        int nx = x + DX[d], nz = z + DZ[d];
+        const FloorInfo *fl;
+        if (nx < 0 || nz < 0 || nx >= g.level.w || nz >= g.level.h) continue;
+        if (g.level.tiles[nz][nx] == TILE_WALL) continue;
+        fl = floor_info(g.level.floorKind[nz][nx]);
+        for (c = 0; c < 3; c++) {                                /* mistura a cor do piso com cinza e clareia */
+            float v = (fl->colorA[c] * 0.65f + 0.50f * 0.35f) * 1.55f;
+            out[c] = v > 1.0f ? 1.0f : v;
+        }
+        return;
+    }
+}
+
+/* Um lado da parede: d = 0 (+x), 1 (-x), 2 (+z), 3 (-z). Anti-horario visto de fora (back-face culling). */
+static void wall_side(int d, float x0, float z0, float x1, float z1)
+{
+    static const float NX[4] = { 1, -1, 0, 0 }, NZ[4] = { 0, 0, 1, -1 };
+    float ax, az, bx, bz;                                         /* ponta esquerda (a) e direita (b) vistas de fora */
+    if (d == 0)      { ax = x1; az = z1; bx = x1; bz = z0; }
+    else if (d == 1) { ax = x0; az = z0; bx = x0; bz = z1; }
+    else if (d == 2) { ax = x0; az = z1; bx = x1; bz = z1; }
+    else             { ax = x1; az = z0; bx = x0; bz = z0; }
+    glNormal3f(NX[d], 0, NZ[d]);
+    glBegin(GL_QUADS);
+    glTexCoord2f(0, 0);           glVertex3f(ax, 0, az);
+    glTexCoord2f(1, 0);           glVertex3f(bx, 0, bz);
+    glTexCoord2f(1, WALL_HEIGHT); glVertex3f(bx, WALL_HEIGHT, bz);
+    glTexCoord2f(0, WALL_HEIGHT); glVertex3f(ax, WALL_HEIGHT, az);
+    glEnd();
+}
+
 static void draw_walls(void)
 {
-    int x, z;
-    glColor3f(0.30f, 0.18f, 0.48f);
+    static const int DX[4] = { 1, -1, 0, 0 }, DZ[4] = { 0, 0, 1, -1 };
+    int x, z, d;
+    GLuint tex = get_texture("assets/textures/parede.tga", 1);
     for (z = 0; z < g.level.h; z++)
-        for (x = 0; x < g.level.w; x++)
-            if (g.level.tiles[z][x] == TILE_WALL)
-                draw_box(x + 0.5f, z + 0.5f, 1.0f, 1.6f, 1.0f);
+        for (x = 0; x < g.level.w; x++) {
+            float c[3];
+            if (g.level.tiles[z][x] != TILE_WALL) continue;
+            wall_tint(x, z, c);
+            if (tex) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, tex); }
+            glColor3fv(c);
+            for (d = 0; d < 4; d++) {                            /* so os lados que dao para um espaco aberto */
+                int nx = x + DX[d], nz = z + DZ[d];
+                if (nx < 0 || nz < 0 || nx >= g.level.w || nz >= g.level.h) continue;
+                if (g.level.tiles[nz][nx] == TILE_WALL) continue;
+                wall_side(d, (float)x, (float)z, x + 1.0f, z + 1.0f);
+            }
+            glDisable(GL_TEXTURE_2D);
+            glColor3f(c[0] * 0.55f, c[1] * 0.55f, c[2] * 0.55f); /* tampo da parede: liso e mais escuro */
+            glNormal3f(0, 1, 0);
+            glBegin(GL_QUADS);
+            glVertex3f((float)x, WALL_HEIGHT, (float)z);
+            glVertex3f((float)x, WALL_HEIGHT, z + 1.0f);
+            glVertex3f(x + 1.0f, WALL_HEIGHT, z + 1.0f);
+            glVertex3f(x + 1.0f, WALL_HEIGHT, (float)z);
+            glEnd();
+        }
 }
 
 /* ---------- modelos .obj ----------
@@ -105,7 +220,7 @@ static ModelData modelBuf;
 static GLuint get_model(const char *path)
 {
     int i, t, c;
-    GLuint list;
+    GLuint list, tex = 0;
     for (i = 0; i < MODEL_CACHE && models[i].path; i++)
         if (strcmp(models[i].path, path) == 0) return models[i].list;
     if (i == MODEL_CACHE) return 0;
@@ -114,17 +229,21 @@ static GLuint get_model(const char *path)
         fprintf(stderr, "modelo: nao abriu %s\n", path);
         return 0;
     }
+    if (modelBuf.texture[0]) tex = get_texture(modelBuf.texture, 0);   /* criada ANTES da lista (nao entra nela) */
     list = glGenLists(1);
     glNewList(list, GL_COMPILE);
+    if (tex) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, tex); }
     glBegin(GL_TRIANGLES);
     for (t = 0; t < modelBuf.tris; t++) {
         glColor3fv(modelBuf.col[t]);
         for (c = 0; c < 3; c++) {
             glNormal3fv(&modelBuf.nor[t][c * 3]);
+            if (tex) glTexCoord2fv(&modelBuf.uv[t][c * 2]);
             glVertex3fv(&modelBuf.pos[t][c * 3]);
         }
     }
     glEnd();
+    if (tex) glDisable(GL_TEXTURE_2D);
     glEndList();
     models[i].list = list;
     return list;
@@ -174,7 +293,8 @@ static void draw_props(void)
 static void draw_doors(void)
 {
     int i;
-    glColor3f(0.0f, 0.85f, 0.95f);
+    GLuint list = get_model("assets/models/porta.obj");   /* folha de madeira: dobradica em x = 0, ao longo de +x */
+    glDisable(GL_CULL_FACE);                              /* a folha e uma placa: aparece dos dois lados */
     for (i = 0; i < g.level.doorCount; i++) {
         const Door *d = &g.level.doors[i];
         float swing = d->open * 90.0f * (d->side ? d->side : 1);
@@ -182,14 +302,21 @@ static void draw_doors(void)
         if (d->horizontal) {
             glTranslatef((float)d->tx, 0.0f, d->ty + 0.5f);   /* dobradica na ponta esquerda */
             glRotatef(-swing, 0, 1, 0);
-            draw_box(0.5f, 0.0f, 1.0f, 1.2f, 0.12f);
         } else {
             glTranslatef(d->tx + 0.5f, 0.0f, (float)d->ty);   /* dobradica na ponta de cima */
             glRotatef(swing, 0, 1, 0);
-            draw_box(0.0f, 0.5f, 0.12f, 1.2f, 1.0f);
+            glRotatef(-90.0f, 0, 1, 0);                       /* deita a folha ao longo de +z */
+        }
+        if (list) {
+            glColor3f(1, 1, 1);
+            glCallList(list);
+        } else {                                              /* sem o modelo: caixa ciano de antes */
+            glColor3f(0.0f, 0.85f, 0.95f);
+            draw_box(0.5f, 0.0f, 1.0f, 1.2f, 0.12f);
         }
         glPopMatrix();
     }
+    glEnable(GL_CULL_FACE);
 }
 
 static void weapon_color(WeaponType w)
@@ -501,8 +628,12 @@ static void draw_menu(void)
 
 void render(void)
 {
-    GLfloat lightPos[] = { g.player.pos.x, 6.0f, g.player.pos.y, 1.0f };
-    GLfloat lightCol[] = { 1.0f, 0.4f, 0.8f, 1.0f };
+    /* Luz principal: branca quente, sobre o jogador (mostra as cores reais dos materiais).
+     * Luz de realce: magenta, de outro lado e fraca, so para o toque neon nas paredes. */
+    GLfloat lightPos[]  = { g.player.pos.x, 6.0f, g.player.pos.y, 1.0f };
+    GLfloat lightCol[]  = { 0.95f, 0.88f, 0.78f, 1.0f };
+    GLfloat accentPos[] = { g.player.pos.x - 6.0f, 3.0f, g.player.pos.y + 5.0f, 1.0f };
+    GLfloat accentCol[] = { 0.30f, 0.06f, 0.22f, 1.0f };
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (g.state == STATE_MENU) { draw_menu(); return; }
@@ -510,6 +641,8 @@ void render(void)
 
     glLightfv(GL_LIGHT0, GL_POSITION, lightPos);   /* depois do gluLookAt: fica no mundo */
     glLightfv(GL_LIGHT0, GL_DIFFUSE, lightCol);
+    glLightfv(GL_LIGHT1, GL_POSITION, accentPos);
+    glLightfv(GL_LIGHT1, GL_DIFFUSE, accentCol);
 
     draw_floor();
     draw_walls();

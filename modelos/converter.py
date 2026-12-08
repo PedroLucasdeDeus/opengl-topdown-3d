@@ -41,6 +41,11 @@ ENTRADAS = [
     dict(nome="escopeta", arq="armas/Shotgun_2.obj",        alvo=(0.95, None, None), kd_linear=True, origem="centro"),
     dict(nome="rifle",    arq="armas/AssaultRifle_1.obj",   alvo=(0.90, None, None), kd_linear=True, origem="centro"),
     dict(nome="faca",     arq="armas/Bayonet.obj",          alvo=(0.45, None, None), kd_linear=True, origem="centro"),
+    # Porta de madeira (pacote DoorsAsset, CC0): aqui a TEXTURA e mantida (uv=True), pois a malha e uma placa
+    # de 6 poligonos e todo o desenho esta no atlas assets/textures/porta.tga (gerado por texturas.py).
+    # Origem na dobradica (borda esquerda), espessura centrada, como o draw_doors do render.c espera.
+    dict(nome="porta", arq="portas/Gltf/DoorsAsset.gltf", objeto="Door_6", alvo=(1.0, 0.12, 1.4),
+         uv=True, textura="porta.tga", origem="dobradica"),
 ]
 
 
@@ -113,6 +118,8 @@ def converter(e):
     _cache_pixels.clear()
     caminho = os.path.join(ORIG, e["arq"])
     objs = importar(caminho)
+    if e.get("objeto"):
+        objs = [o for o in objs if o.name == e["objeto"]]
     if not objs:
         print("ERRO: sem malha em", caminho)
         return
@@ -126,7 +133,9 @@ def converter(e):
         for p in me.polygons:
             mat = me.materials[p.material_index] if p.material_index < len(me.materials) else None
             img = imagem_do_material(mat)
-            if img and uv:
+            if e.get("uv"):                              # mantem a textura: cor branca e coordenadas UV
+                cor = (1.0, 1.0, 1.0)
+            elif img and uv:
                 us = [uv[li].uv for li in p.loop_indices]
                 cor = amostrar(img, sum(t.x for t in us) / len(us), sum(t.y for t in us) / len(us), e.get("celula"))
             else:
@@ -138,7 +147,8 @@ def converter(e):
                 tri = (li[0], li[k], li[k + 1])
                 vs = [m @ me.vertices[me.loops[i].vertex_index].co for i in tri]
                 ns = [(nm @ me.corner_normals[i].vector).normalized() for i in tri]
-                triangulos.append((vs, ns, cor))
+                tc = [tuple(uv[i].uv) for i in tri] if (e.get("uv") and uv) else None
+                triangulos.append((vs, ns, cor, tc))
 
     todos = [v for t in triangulos for v in t[0]]
     mn = Vector((min(v.x for v in todos), min(v.y for v in todos), min(v.z for v in todos)))
@@ -151,39 +161,49 @@ def converter(e):
     else:                                                # encaixa na caixa, eixo por eixo
         esc = Vector((alvo[i] / dim[i] for i in range(3)))
     cx, cy = (mn.x + mx.x) / 2, (mn.y + mx.y) / 2
-    cz = mn.z if e.get("origem", "base") == "base" else (mn.z + mx.z) / 2
+    cz = mn.z if e.get("origem", "base") in ("base", "dobradica") else (mn.z + mx.z) / 2
+    if e.get("origem") == "dobradica":
+        cx = mn.x                                        # dobradica na borda esquerda
 
     # escreve o .obj (Y para cima, frente em +Z: x, z, -y) e o .mtl
     nome = e["nome"]
     os.makedirs(SAIDA, exist_ok=True)
     mats, vv, nn, faces = {}, {}, {}, []
-    for vs, ns, cor in triangulos:
+    tcs, quer_uv = {}, bool(e.get("uv"))
+    for vs, ns, cor, tc in triangulos:
         mid = mats.setdefault(hexa(cor), len(mats))
         idx = []
-        for v, n in zip(vs, ns):
+        for j, (v, n) in enumerate(zip(vs, ns)):
             p = ((v.x - cx) * esc.x, (v.z - cz) * esc.z, -(v.y - cy) * esc.y)
             q = Vector((n.x / esc.x, n.z / esc.z, -n.y / esc.y)).normalized()
             kp = tuple(round(c, 5) for c in p)
             kn = tuple(round(c, 3) for c in q)
-            idx.append((vv.setdefault(kp, len(vv) + 1), nn.setdefault(kn, len(nn) + 1)))
+            kt = tuple(round(c, 5) for c in tc[j]) if tc else None
+            idx.append((vv.setdefault(kp, len(vv) + 1), nn.setdefault(kn, len(nn) + 1),
+                        tcs.setdefault(kt, len(tcs) + 1) if kt else 0))
         faces.append((mid, idx))
     with open(os.path.join(SAIDA, nome + ".mtl"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# gerado por modelos/converter.py (cores de tela)\n")
         for h, mid in mats.items():
-            f.write("newmtl c%s\nKd %s\n\n" % (h, " ".join("%.4f" % (int(h[i:i + 2], 16) / 255) for i in (0, 2, 4))))
+            f.write("newmtl c%s\nKd %s\n" % (h, " ".join("%.4f" % (int(h[i:i + 2], 16) / 255) for i in (0, 2, 4))))
+            if quer_uv:
+                f.write("map_Kd ../textures/%s\n" % e["textura"])
+            f.write("\n")
     with open(os.path.join(SAIDA, nome + ".obj"), "w", encoding="utf-8", newline="\n") as f:
         f.write("# gerado por modelos/converter.py a partir de %s\nmtllib %s.mtl\no %s\n" % (e["arq"], nome, nome))
         for p in vv:
             f.write("v %.5f %.5f %.5f\n" % p)
         for q in nn:
             f.write("vn %.3f %.3f %.3f\n" % q)
+        for q in tcs:
+            f.write("vt %.5f %.5f\n" % q)
         atual = None
         nomes = {mid: h for h, mid in mats.items()}
         for mid, idx in sorted(faces, key=lambda t: t[0]):
             if mid != atual:
                 f.write("usemtl c%s\n" % nomes[mid])
                 atual = mid
-            f.write("f %s\n" % " ".join("%d//%d" % i for i in idx))
+            f.write("f %s\n" % " ".join(("%d/%d/%d" % (i[0], i[2], i[1])) if quer_uv else ("%d//%d" % (i[0], i[1])) for i in idx))
     print("%-9s tris=%-5d cores=%-3d final=%.2f x %.2f x %.2f  <- %s" %
           (nome, len(triangulos), len(mats), dim.x * esc.x, dim.z * esc.z, dim.y * esc.y, e["arq"]))
 

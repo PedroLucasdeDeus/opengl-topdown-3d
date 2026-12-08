@@ -7,8 +7,8 @@
  *
  * Para acrescentar um piso ou um movel: uma linha na tabela abaixo e pronto (o caractere
  * so nao pode repetir outro: pisos e moveis nao usam # + @ 1-4 nem as letras T P S R dos
- * inimigos). O desenho de hoje e so cor e caixa; para por textura ou modelo, preencha o
- * campo 'texture' (piso) ou 'model' (movel) da linha e troque o desenho no render.c.
+ * inimigos). O piso e desenhado com a textura .tga do campo 'texture' (clara, multiplicada
+ * pelas cores A e B da linha) e o movel com o .obj do campo 'model'; sem eles, so cor e caixa.
  *
  * Movel BAIXO ('tall' = 0): bloqueia o movimento, mas tiro e visao passam por cima.
  * Movel ALTO  ('tall' = 1): bloqueia tudo, como uma parede.
@@ -19,12 +19,12 @@
 /* O indice 0 (o padrao) tem que ser o piso liso '.'. */
 static const FloorInfo FLOORS[] = {
     /* glyph  nome        corA                      corB                      textura */
-    { '.', "liso",     { 0.16f, 0.12f, 0.24f }, { 0.10f, 0.08f, 0.16f }, NULL },
-    { ':', "madeira",  { 0.32f, 0.19f, 0.12f }, { 0.25f, 0.15f, 0.10f }, NULL },
-    { ',', "azulejo",  { 0.14f, 0.32f, 0.36f }, { 0.10f, 0.25f, 0.29f }, NULL },
-    { '~', "carpete",  { 0.36f, 0.10f, 0.26f }, { 0.29f, 0.08f, 0.21f }, NULL },
-    { ';', "xadrez",   { 0.36f, 0.36f, 0.40f }, { 0.12f, 0.12f, 0.16f }, NULL },
-    { '=', "pista",    { 0.10f, 0.32f, 0.52f }, { 0.42f, 0.10f, 0.46f }, NULL },
+    { '.', "liso",     { 0.19f, 0.17f, 0.26f }, { 0.16f, 0.14f, 0.22f }, "assets/textures/liso.tga" },
+    { ':', "madeira",  { 0.32f, 0.19f, 0.12f }, { 0.29f, 0.17f, 0.11f }, "assets/textures/madeira.tga" },
+    { ',', "azulejo",  { 0.18f, 0.36f, 0.40f }, { 0.15f, 0.31f, 0.35f }, "assets/textures/azulejo.tga" },
+    { '~', "carpete",  { 0.38f, 0.11f, 0.27f }, { 0.33f, 0.10f, 0.23f }, "assets/textures/carpete.tga" },
+    { ';', "xadrez",   { 0.28f, 0.28f, 0.34f }, { 0.28f, 0.28f, 0.34f }, "assets/textures/xadrez.tga" },
+    { '=', "pista",    { 0.14f, 0.36f, 0.58f }, { 0.46f, 0.14f, 0.50f }, "assets/textures/pista.tga" },
 };
 #define FLOOR_TOTAL ((int)(sizeof FLOORS / sizeof FLOORS[0]))
 

@@ -67,6 +67,32 @@ int main(void)
         CHECK(md.col[t][0] >= 0 && md.col[t][0] <= 1 && md.col[t][1] >= 0 && md.col[t][1] <= 1);
     }
 
+    /* porta: modelo com textura (UV dentro de 0..1), dobradica em x = 0, 1 de largura, base no chao */
+    CHECK(model_parse("assets/models/porta.obj", &md));
+    CHECK(strstr(md.texture, "porta.tga") != NULL);
+    CHECK(near_f(md.min[0], 0.0f, 0.001f) && near_f(size_x(), 1.0f, 0.02f));
+    CHECK(near_f(md.min[1], 0.0f, 0.001f) && size_y() > 1.2f && size_y() < 1.6f);
+    CHECK(size_z() < 0.2f);
+    for (t = 0; t < md.tris; t++)
+        for (c = 0; c < 6; c++) CHECK(md.uv[t][c] >= -0.001f && md.uv[t][c] <= 1.001f);
+    CHECK(model_parse("assets/models/mesa.obj", &md) && md.texture[0] == '\0');   /* movel de cor chapada: sem textura */
+
+    /* texturas: todo piso da tabela abre, a parede e a porta tambem */
+    for (i = 0; i < floor_count(); i++) {
+        const FloorInfo *fl = floor_info(i);
+        TexImage img;
+        if (!fl->texture) continue;
+        CHECK(tga_load(fl->texture, &img));
+        CHECK(img.w > 0 && img.h > 0 && img.rgba != NULL);
+    }
+    {
+        TexImage img;
+        CHECK(tga_load("assets/textures/parede.tga", &img));
+        CHECK(tga_load("assets/textures/porta.tga", &img) && img.w == 512 && img.h == 512);
+        CHECK(!tga_load("assets/textures/nao_existe.tga", &img));
+        CHECK(!tga_load("assets/models/mesa.obj", &img));      /* nao e TGA */
+    }
+
     /* arquivo ausente ou invalido */
     CHECK(!model_parse("assets/models/nao_existe.obj", &md));
 
