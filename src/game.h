@@ -18,9 +18,9 @@
 #include "platform.h"     /* GLUT/OpenGL de cada sistema (Windows, Linux, macOS) */
 
 /* ---------- Limites ---------- */
-#define LEVEL_MAX_W   48
-#define LEVEL_MAX_H   48
-#define MAX_ENEMIES   32
+#define LEVEL_MAX_W   96
+#define LEVEL_MAX_H   96
+#define MAX_ENEMIES   90
 #define MAX_BULLETS   128
 #define MAX_PICKUPS   32
 #define MAX_DOORS     32
@@ -42,9 +42,9 @@
 
 /* Municao cheia de cada arma de fogo (armas no chao da fase e inimigos comecam assim).
  * Tempo entre tiros, balas por tiro e espalhamento ficam na tabela do weapon.c. */
-#define PISTOL_AMMO     12
-#define SHOTGUN_AMMO     8
-#define RIFLE_AMMO      30
+#define PISTOL_AMMO     10
+#define SHOTGUN_AMMO     6
+#define RIFLE_AMMO      24
 #define PICKUP_RADIUS  0.5f   /* distancia para pegar uma arma do chao (jogador e inimigo) */
 
 /* ---------- Portas vaivem ---------- */
