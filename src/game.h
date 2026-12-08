@@ -16,6 +16,7 @@
 #define GAME_H
 
 #include "platform.h"     /* GLUT/OpenGL de cada sistema (Windows, Linux, macOS) */
+#include "anim.h"         /* animacoes por quadros-chave (glm), usadas no render.c */
 
 /* ---------- Limites ---------- */
 #define LEVEL_MAX_W   96
