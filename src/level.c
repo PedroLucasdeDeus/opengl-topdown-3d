@@ -3,8 +3,10 @@
  * Formato do arquivo: o mapa, uma linha "---" e (opcional) as rotas de patrulha.
  *
  *   Estrutura   #  parede      +  porta      @  jogador
- *   Armas       1 2 3 4  arma no chao (taco / pistola / escopeta / rifle)
- *   Inimigos    T P S R  inimigo armado com taco / pistola / escopeta / rifle
+ *               espaco = vazio (fora do mapa): para fases que nao sao retangulares. Bloqueia
+ *               tudo e nao e desenhado; o fim de uma linha mais curta tambem vira vazio.
+ *   Armas       1 2 3 4 5  arma no chao (taco / pistola / escopeta / rifle / faca)
+ *   Inimigos    T P S R F  inimigo armado com taco / pistola / escopeta / rifle / faca
  *               (sem limite alem de MAX_ENEMIES; a arma aparece no proprio mapa)
  *   Pisos       . : , ~ ; =  piso da celula (liso, madeira, azulejo, carpete, xadrez, pista).
  *               Nas celulas de @, porta, arma, inimigo e movel, o piso e o da vizinha.
@@ -37,6 +39,7 @@ int level_is_solid(const Level *lv, int tx, int ty)
     int i;
     if (tx < 0 || ty < 0 || tx >= lv->w || ty >= lv->h) return 1;
     if (lv->tiles[ty][tx] == TILE_WALL) return 1;
+    if (lv->tiles[ty][tx] == TILE_VOID) return 1;
     if (lv->tiles[ty][tx] == TILE_PROP) return 1;
     if (lv->tiles[ty][tx] == TILE_DOOR) {
         for (i = 0; i < lv->doorCount; i++)
@@ -71,6 +74,7 @@ static int enemy_weapon(char c, WeaponType *w)
     case 'P': *w = WEAPON_PISTOL;  return 1;
     case 'S': *w = WEAPON_SHOTGUN; return 1;
     case 'R': *w = WEAPON_RIFLE;   return 1;
+    case 'F': *w = WEAPON_KNIFE;   return 1;
     default:  return 0;
     }
 }
@@ -87,7 +91,7 @@ static int spawn_enemy(Vec2 pos, WeaponType w)
     e->goingToGoal = 1;
     e->radius = 0.35f;
     e->visionRadius = 8.0f;
-    e->hearingRadius = 12.0f;
+    e->hearingRadius = 10.0f;
     e->alive = 1;
     e->state = AI_PATROL;
     e->weapon = w;
@@ -130,11 +134,13 @@ static void fill_floors(Level *lv)
         changed = 0;
         for (y = 0; y < lv->h; y++)
             for (x = 0; x < lv->w; x++) {
-                if (lv->floorKind[y][x] != FLOOR_UNSET || lv->tiles[y][x] == TILE_WALL) continue;
+                if (lv->floorKind[y][x] != FLOOR_UNSET || lv->tiles[y][x] == TILE_WALL ||
+                    lv->tiles[y][x] == TILE_VOID) continue;
                 for (k = 0; k < 4; k++) {
                     int nx = x + DX[k], ny = y + DY[k];
                     if (nx < 0 || ny < 0 || nx >= lv->w || ny >= lv->h) continue;
-                    if (lv->tiles[ny][nx] == TILE_WALL || lv->floorKind[ny][nx] == FLOOR_UNSET) continue;
+                    if (lv->tiles[ny][nx] == TILE_WALL || lv->tiles[ny][nx] == TILE_VOID ||
+                        lv->floorKind[ny][nx] == FLOOR_UNSET) continue;
                     lv->floorKind[y][x] = lv->floorKind[ny][nx];
                     changed = 1;
                     break;
@@ -196,8 +202,8 @@ int level_load(Level *lv, const char *path)
             return 0;
         }
 
-        /* linha mais curta que as outras: o que falta vira parede */
-        for (x = 0; x < LEVEL_MAX_W; x++) lv->tiles[row][x] = TILE_WALL;
+        /* linha mais curta que as outras: o que falta vira vazio */
+        for (x = 0; x < LEVEL_MAX_W; x++) lv->tiles[row][x] = TILE_VOID;
 
         for (x = 0; line[x] != '\0' && x < LEVEL_MAX_W; x++) {
             char c = line[x];
@@ -208,7 +214,10 @@ int level_load(Level *lv, const char *path)
             lv->tiles[row][x] = TILE_FLOOR;
             lv->floorKind[row][x] = FLOOR_UNSET;
 
-            if (c == '#') {
+            if (c == ' ') {
+                lv->tiles[row][x] = TILE_VOID;
+                lv->floorKind[row][x] = 0;
+            } else if (c == '#') {
                 lv->tiles[row][x] = TILE_WALL;
                 lv->floorKind[row][x] = 0;
             } else if (c == '+') {
@@ -220,7 +229,7 @@ int level_load(Level *lv, const char *path)
             } else if (c == '@') {
                 lv->playerSpawn = p;
                 hasPlayer = 1;
-            } else if (c >= '1' && c <= '4') {
+            } else if (c >= '1' && c <= '5') {
                 spawn_pickup(p, (WeaponType)(WEAPON_BAT + (c - '1')));
             } else if (enemy_weapon(c, &w)) {
                 if (!spawn_enemy(p, w)) {

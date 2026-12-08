@@ -22,7 +22,7 @@
 #define CHASE_SPEED    4.2f
 #define LOST_TIME      3.0f    /* persegue por tanto tempo depois de perder o jogador de vista */
 #define REACT_TIME     0.35f   /* tempo de reacao antes do primeiro golpe/tiro */
-#define RANGED_RANGE   5.5f    /* distancia para parar e atirar */
+#define RANGED_RANGE   11.0f    /* distancia para parar e atirar */
 #define ATTACK_SLACK   1.0f    /* folga para sair de ATTACK (evita ficar trocando de estado) */
 #define REPATH_TIME    0.5f    /* intervalo para recalcular o caminho */
 #define ARRIVE_DIST    0.2f    /* a que distancia do alvo conta como "chegou" */
@@ -43,7 +43,8 @@ static float dist(Vec2 a, Vec2 b)
 static int walkable(const Level *lv, int tx, int ty)
 {
     if (tx < 0 || ty < 0 || tx >= lv->w || ty >= lv->h) return 0;
-    return lv->tiles[ty][tx] != TILE_WALL && lv->tiles[ty][tx] != TILE_PROP;
+    return lv->tiles[ty][tx] != TILE_WALL && lv->tiles[ty][tx] != TILE_PROP &&
+           lv->tiles[ty][tx] != TILE_VOID;
 }
 
 /* Menor caminho entre duas celulas andando nas 4 direcoes. Devolve quantos pontos escreveu

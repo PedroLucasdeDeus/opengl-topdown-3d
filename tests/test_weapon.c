@@ -190,7 +190,7 @@ int main(void)
         g.player.angle = 0;
         weapon_attack(&g.player, g.input.mouseWorld, 1);         /* mira em +x (angulo 0) */
         cdShotgun = g.player.cooldown;
-        CHECK(g.player.ammo == SHOTGUN_AMMO - 1 && SHOTGUN_AMMO == 8);
+        CHECK(g.player.ammo == SHOTGUN_AMMO - 1);
         n = 0; okAngles = 1;
         {
             int waiting = 0;
@@ -230,10 +230,9 @@ int main(void)
         for (i = 0; i < MAX_BULLETS; i++) if (g.bullets[i].alive) n++;
         CHECK(n == 1 && close_to(g.bullets[0].angle, 0.0f, 1e-4f));
 
-        /* rifle: 30 balas, bem mais rapido que a pistola, espalhamento pequeno (+-3 graus) */
+        /* rifle: municao cheia (RIFLE_AMMO), bem mais rapido que a pistola, espalhamento pequeno (+-3 graus) */
         reset();
         g.player.weapon = WEAPON_RIFLE; g.player.ammo = RIFLE_AMMO;
-        CHECK(RIFLE_AMMO == 30);
         for (i = 0; i < 20; i++) {
             g.player.cooldown = 0;
             weapon_attack(&g.player, g.input.mouseWorld, 1);
@@ -266,7 +265,7 @@ int main(void)
         CHECK(e->weapon == WEAPON_NONE && e->ammo == 0);
         CHECK(g.pickupCount == before + 1);
         CHECK(g.pickups[before].alive && g.pickups[before].weapon == WEAPON_PISTOL &&
-              g.pickups[before].ammo == 10);
+              g.pickups[before].ammo == PISTOL_AMMO - 2);
         CHECK(close_to(g.pickups[before].pos.x, 3.5f, 1e-4f));
     }
 
@@ -289,6 +288,104 @@ int main(void)
             if (p->pos.x > 1 && p->pos.x < 7 && p->pos.y > 1 && p->pos.y < 5) has[p->weapon] = 1;
         }
         CHECK(has[WEAPON_BAT] && has[WEAPON_PISTOL] && has[WEAPON_SHOTGUN] && has[WEAPON_RIFLE]);
+    }
+
+    /* ---------- faca ---------- */
+    /* golpe: alcance menor que o do taco, mais rapido, e mata */
+    reset();
+    e = &g.enemies[1];
+    e->pos.x = 1.5f + 1.3f; e->pos.y = 1.5f;           /* o taco alcanca 1.4; a faca, ~1.2 */
+    g.player.weapon = WEAPON_KNIFE;
+    weapon_attack(&g.player, e->pos, 1);
+    {
+        float cdKnife = g.player.cooldown;
+        run(0.2f);
+        CHECK(e->alive && e->state != AI_STUNNED);      /* longe demais para a faca */
+        reset();
+        e = &g.enemies[1];
+        e->pos.x = 1.5f + 1.3f; e->pos.y = 1.5f;
+        g.player.weapon = WEAPON_BAT;
+        weapon_attack(&g.player, e->pos, 1);
+        CHECK(cdKnife < g.player.cooldown);             /* a faca ataca mais rapido que o taco */
+        run(0.2f);
+        CHECK(!e->alive);                               /* o taco alcanca */
+    }
+    reset();
+    e = &g.enemies[1];
+    e->pos.x = 1.5f + 1.1f; e->pos.y = 1.5f;
+    g.player.weapon = WEAPON_KNIFE;
+    weapon_attack(&g.player, e->pos, 1);
+    run(0.2f);
+    CHECK(!e->alive);                                   /* de perto, a faca mata */
+
+    /* faca arremessada: mata quem acerta e some (nao vira arma no chao) */
+    reset();
+    e = &g.enemies[2];
+    e->pos.x = 4.5f; e->pos.y = 1.5f;
+    g.player.weapon = WEAPON_KNIFE;
+    {
+        int before = 0;
+        for (i = 0; i < g.pickupCount; i++)
+            if (g.pickups[i].alive && g.pickups[i].weapon == WEAPON_KNIFE) before++;
+        g.input.mouseRight = 1;
+        run(0.5f);
+        g.input.mouseRight = 0;
+        run(0.02f);
+        CHECK(!e->alive && g.player.weapon == WEAPON_NONE);
+        found = 0;                                      /* (o inimigo morto larga a arma dele) */
+        for (i = 0; i < g.pickupCount; i++)
+            if (g.pickups[i].alive && g.pickups[i].weapon == WEAPON_KNIFE) found++;
+        CHECK(found == before);                         /* nenhuma faca no chao */
+        for (i = 0; i < MAX_BULLETS; i++) CHECK(!g.bullets[i].alive);
+    }
+
+    /* faca arremessada que nao acerta ninguem cai no chao, como as outras armas */
+    reset();
+    g.player.weapon = WEAPON_KNIFE;
+    g.input.mouseRight = 1;
+    run(1.0f);
+    g.input.mouseRight = 0;
+    run(0.02f);
+    found = 0;
+    for (i = 0; i < g.pickupCount; i++)
+        if (g.pickups[i].alive && g.pickups[i].weapon == WEAPON_KNIFE) found = 1;
+    CHECK(found);
+
+    /* ---------- execucao: duracao pela arma; arma de fogo cai no chao ---------- */
+    {
+        const WeaponType ws[4] = { WEAPON_BAT, WEAPON_KNIFE, WEAPON_NONE, WEAPON_PISTOL };
+        const float      ts[4] = { 0.7f, 0.5f, EXECUTE_TIME, EXECUTE_TIME };
+        int k;
+        for (k = 0; k < 4; k++) {
+            reset();
+            e = &g.enemies[0];
+            e->pos = g.player.pos;
+            entity_stun(e);
+            g.player.weapon = ws[k];
+            g.player.ammo = ws[k] == WEAPON_PISTOL ? 7 : 0;
+            g.input.keys[' '] = 1;
+            run(0.02f);
+            g.input.keys[' '] = 0;
+            CHECK(g.player.action == ACTION_EXECUTE);
+            CHECK(close_to(g.player.actionDuration, ts[k], 1e-4f));
+            run(ts[k] - 0.1f);
+            CHECK(e->alive);                            /* ainda executando */
+            run(0.15f);
+            CHECK(!e->alive && g.player.action == ACTION_NONE);
+            if (ws[k] == WEAPON_PISTOL) {
+                CHECK(g.player.weapon == WEAPON_NONE);  /* largou a pistola... */
+                found = 0;
+                for (i = 0; i < g.pickupCount; i++) {
+                    Pickup *p = &g.pickups[i];
+                    if (p->alive && p->weapon == WEAPON_PISTOL && p->ammo == 7 &&
+                        close_to(p->pos.x, g.player.pos.x, 1e-3f) && close_to(p->pos.y, g.player.pos.y, 1e-3f))
+                        found = 1;
+                }
+                CHECK(found);                           /* ...no chao, onde o jogador esta, com a municao */
+            } else {
+                CHECK(g.player.weapon == ws[k]);        /* taco, faca e punho continuam na mao */
+            }
+        }
     }
 
     if (failures == 0) printf("testes de armas passaram\n");

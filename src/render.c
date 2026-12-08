@@ -103,7 +103,7 @@ static void draw_floor(void)
             GLuint tex;
             const float *col;
             int k, rot;
-            if (g.level.tiles[z][x] == TILE_WALL) continue;
+            if (g.level.tiles[z][x] == TILE_WALL || g.level.tiles[z][x] == TILE_VOID) continue;
             fl = floor_info(g.level.floorKind[z][x]);
             col = ((x + z) & 1) ? fl->colorA : fl->colorB;
             tex = fl->texture ? get_texture(fl->texture, 1) : 0;
@@ -150,7 +150,7 @@ static void wall_tint(int x, int z, float out[3])
         int nx = x + DX[d], nz = z + DZ[d];
         const FloorInfo *fl;
         if (nx < 0 || nz < 0 || nx >= g.level.w || nz >= g.level.h) continue;
-        if (g.level.tiles[nz][nx] == TILE_WALL) continue;
+        if (g.level.tiles[nz][nx] == TILE_WALL || g.level.tiles[nz][nx] == TILE_VOID) continue;
         fl = floor_info(g.level.floorKind[nz][nx]);
         for (c = 0; c < 3; c++) {                                /* mistura a cor do piso com cinza e clareia */
             float v = (fl->colorA[c] * 0.65f + 0.50f * 0.35f) * 1.55f;
@@ -193,7 +193,8 @@ static void draw_walls(void)
             for (d = 0; d < 4; d++) {                            /* so os lados que dao para um espaco aberto */
                 int nx = x + DX[d], nz = z + DZ[d];
                 if (nx < 0 || nz < 0 || nx >= g.level.w || nz >= g.level.h) continue;
-                if (g.level.tiles[nz][nx] == TILE_WALL) continue;
+                /* parede vizinha ou vazio (fora do mapa, ninguem ve): sem face */
+                if (g.level.tiles[nz][nx] == TILE_WALL || g.level.tiles[nz][nx] == TILE_VOID) continue;
                 wall_side(d, (float)x, (float)z, x + 1.0f, z + 1.0f);
             }
             glDisable(GL_TEXTURE_2D);
@@ -326,6 +327,7 @@ static void weapon_color(WeaponType w)
     case WEAPON_PISTOL:  glColor3f(0.75f, 0.75f, 0.80f); break;
     case WEAPON_SHOTGUN: glColor3f(0.70f, 0.15f, 0.10f); break;
     case WEAPON_RIFLE:   glColor3f(0.20f, 0.45f, 0.20f); break;
+    case WEAPON_KNIFE:   glColor3f(0.80f, 0.80f, 0.85f); break;
     default:             glColor3f(1.0f, 0.85f, 0.70f);  break;
     }
 }
@@ -339,11 +341,12 @@ static const char *WEAPON_MODEL[] = {
     "assets/models/pistola.obj",    /* WEAPON_PISTOL */
     "assets/models/escopeta.obj",   /* WEAPON_SHOTGUN */
     "assets/models/rifle.obj",      /* WEAPON_RIFLE */
+    "assets/models/faca.obj",       /* WEAPON_KNIFE */
 };
 
 static int draw_weapon_model(WeaponType w)
 {
-    GLuint list = (w > WEAPON_NONE && w <= WEAPON_RIFLE) ? get_model(WEAPON_MODEL[w]) : 0;
+    GLuint list = (w > WEAPON_NONE && w < WEAPON_COUNT) ? get_model(WEAPON_MODEL[w]) : 0;
     if (!list) return 0;
     glPushMatrix();
     glRotatef(90.0f, 1, 0, 0);
@@ -511,6 +514,7 @@ static const char *weapon_name(WeaponType w)
     case WEAPON_PISTOL:  return "Pistola";
     case WEAPON_SHOTGUN: return "Escopeta";
     case WEAPON_RIFLE:   return "Rifle";
+    case WEAPON_KNIFE:   return "Faca";
     default:             return "Punhos";
     }
 }
