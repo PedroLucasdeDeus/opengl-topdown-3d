@@ -18,7 +18,7 @@ args = sys.argv[sys.argv.index("--") + 1:]
 pasta, saida = args[0], args[1]
 arquivos = []
 for raiz, _, nomes in os.walk(pasta):
-    arquivos += [os.path.join(raiz, n) for n in sorted(nomes) if n.lower().endswith(".obj")]
+    arquivos += [os.path.join(raiz, n) for n in sorted(nomes) if n.lower().endswith((".obj", ".glb"))]
 arquivos.sort()
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -27,7 +27,10 @@ print("%-34s %6s %6s %5s  %s" % ("arquivo", "tris", "grupos", "mats", "tamanho X
 for i, caminho in enumerate(arquivos):
     antes = set(bpy.data.objects)
     try:
-        bpy.ops.wm.obj_import(filepath=caminho, forward_axis="NEGATIVE_Z", up_axis="Y")
+        if caminho.lower().endswith(".glb"):
+            bpy.ops.import_scene.gltf(filepath=caminho)
+        else:
+            bpy.ops.wm.obj_import(filepath=caminho, forward_axis="NEGATIVE_Z", up_axis="Y")
     except Exception as e:                                  # arquivo quebrado: avisa e segue
         print("%-34s ERRO ao ler: %s" % (os.path.relpath(caminho, pasta), e))
         continue
@@ -42,7 +45,7 @@ for i, caminho in enumerate(arquivos):
     mx = Vector((max(c.x for c in cantos), max(c.y for c in cantos), max(c.z for c in cantos)))
     dx, dy, dz = mx.x - mn.x, mx.z - mn.z, mx.y - mn.y      # Blender: Z para cima; o jogo: Y para cima
     print("%-34s %6d %6d %5d  %.2f x %.2f x %.2f" %
-          (os.path.relpath(caminho, pasta)[:34], tris, len(novos), len(mats), dx, dy, dz))
+          (os.path.basename(caminho), tris, len(novos), len(mats), dx, dy, dz))
     # normaliza so para a folha de previa: base no chao, centrado, altura 1.6
     esc = 1.6 / max(dy, 0.001)
     cx, cy = (mn.x + mx.x) / 2, (mn.y + mx.y) / 2

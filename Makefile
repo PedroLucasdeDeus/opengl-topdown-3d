@@ -33,6 +33,8 @@ test:
 	./tests/test_levels.exe
 	$(CC) $(CFLAGS) -o tests/test_scenery.exe tests/test_scenery.c src/enemy_ai.c src/weapon.c src/collision.c src/level.c src/scenery.c tests/audio_stub.c -lm
 	./tests/test_scenery.exe
+	$(CC) $(CFLAGS) -o tests/test_models.exe tests/test_models.c src/model.c src/scenery.c -lm
+	./tests/test_models.exe
 
 clean:
 	rm -f src/*.o third_party/miniaudio/miniaudio.o $(TARGET)

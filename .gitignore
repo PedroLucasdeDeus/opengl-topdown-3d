@@ -2,3 +2,4 @@
 *.exe
 *.vscode
 __pycache__/
+modelos/originais/

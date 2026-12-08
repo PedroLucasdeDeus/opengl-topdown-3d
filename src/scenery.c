@@ -30,19 +30,19 @@ static const FloorInfo FLOORS[] = {
 
 static const PropInfo PROPS[] = {
     /* glyph nome         alto  altura tam    cor                         modelo */
-    { 'm', "mesa",         0,   0.75f, 0.90f, { 0.55f, 0.38f, 0.20f }, NULL },
-    { 'b', "balcao",       0,   0.90f, 1.00f, { 0.60f, 0.60f, 0.66f }, NULL },
-    { 's', "sofa",         0,   0.60f, 0.95f, { 0.58f, 0.14f, 0.32f }, NULL },
-    { 'l', "cama",         0,   0.50f, 0.95f, { 0.35f, 0.35f, 0.72f }, NULL },
-    { 'v', "vaso",         0,   0.50f, 0.60f, { 0.90f, 0.90f, 0.95f }, NULL },
-    { 'p', "pia",          0,   0.85f, 0.80f, { 0.80f, 0.86f, 0.92f }, NULL },
-    { 'f', "fogao",        0,   0.85f, 0.90f, { 0.26f, 0.26f, 0.30f }, NULL },
-    { 'u', "banheira",     0,   0.55f, 0.95f, { 0.86f, 0.92f, 0.96f }, NULL },
-    { 'x', "caixas",       0,   0.70f, 0.85f, { 0.62f, 0.45f, 0.25f }, NULL },
-    { 'g', "geladeira",    1,   1.40f, 0.90f, { 0.86f, 0.90f, 0.92f }, NULL },
-    { 'e', "estante",      1,   1.30f, 0.90f, { 0.42f, 0.28f, 0.16f }, NULL },
-    { 'a', "armario",      1,   1.30f, 0.95f, { 0.46f, 0.33f, 0.20f }, NULL },
-    { 'd', "caixa de som", 1,   1.30f, 0.90f, { 0.14f, 0.12f, 0.22f }, NULL },
+    { 'm', "mesa",         0,   0.75f, 0.90f, { 0.55f, 0.38f, 0.20f }, "assets/models/mesa.obj", 2 },
+    { 'b', "balcao",       0,   0.90f, 1.00f, { 0.60f, 0.60f, 0.66f }, "assets/models/balcao.obj", 1 },
+    { 's', "sofa",         0,   0.60f, 0.95f, { 0.58f, 0.14f, 0.32f }, "assets/models/sofa.obj", 2 },
+    { 'l', "cama",         0,   0.50f, 0.95f, { 0.35f, 0.35f, 0.72f }, "assets/models/cama.obj", 2 },
+    { 'v', "vaso",         0,   0.50f, 0.60f, { 0.90f, 0.90f, 0.95f }, NULL, 1 },
+    { 'p', "pia",          0,   0.85f, 0.80f, { 0.80f, 0.86f, 0.92f }, NULL, 1 },
+    { 'f', "fogao",        0,   0.85f, 0.90f, { 0.26f, 0.26f, 0.30f }, NULL, 1 },
+    { 'u', "banheira",     0,   0.55f, 0.95f, { 0.86f, 0.92f, 0.96f }, NULL, 1 },
+    { 'x', "caixas",       0,   0.70f, 0.85f, { 0.62f, 0.45f, 0.25f }, "assets/models/caixas.obj", 1 },
+    { 'g', "geladeira",    1,   1.40f, 0.90f, { 0.86f, 0.90f, 0.92f }, NULL, 1 },
+    { 'e', "estante",      1,   1.30f, 0.90f, { 0.42f, 0.28f, 0.16f }, "assets/models/estante.obj", 1 },
+    { 'a', "armario",      1,   1.30f, 0.95f, { 0.46f, 0.33f, 0.20f }, "assets/models/armario.obj", 1 },
+    { 'd', "caixa de som", 1,   1.30f, 0.90f, { 0.14f, 0.12f, 0.22f }, NULL, 1 },
 };
 #define PROP_TOTAL ((int)(sizeof PROPS / sizeof PROPS[0]))
 

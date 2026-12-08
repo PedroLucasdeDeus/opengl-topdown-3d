@@ -3,6 +3,7 @@
  * modelos entram depois. */
 #include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include "game.h"
 
 /* Camera inclinada que segue o jogador (visao de cima, olhando um pouco para frente). */
@@ -92,18 +93,78 @@ static void draw_walls(void)
                 draw_box(x + 0.5f, z + 0.5f, 1.0f, 1.6f, 1.0f);
 }
 
-/* Moveis do cenario: por enquanto uma caixa de cor e altura da tabela do scenery.c.
- * Para usar um modelo .OBJ, desenhe-o aqui no lugar da caixa quando pi->model != NULL. */
+/* ---------- modelos .obj ----------
+ * O model.c le o arquivo (triangulos com cor chapada e normais); aqui cada modelo vira uma
+ * display list do OpenGL, criada na primeira vez que e desenhado e reaproveitada depois.
+ * Arquivo ausente ou invalido: avisa uma vez e quem chamou desenha a caixa de antes. */
+#define MODEL_CACHE 32
+typedef struct { const char *path; GLuint list; } ModelSlot;
+static ModelSlot models[MODEL_CACHE];
+static ModelData modelBuf;
+
+static GLuint get_model(const char *path)
+{
+    int i, t, c;
+    GLuint list;
+    for (i = 0; i < MODEL_CACHE && models[i].path; i++)
+        if (strcmp(models[i].path, path) == 0) return models[i].list;
+    if (i == MODEL_CACHE) return 0;
+    models[i].path = path;
+    if (!model_parse(path, &modelBuf)) {
+        fprintf(stderr, "modelo: nao abriu %s\n", path);
+        return 0;
+    }
+    list = glGenLists(1);
+    glNewList(list, GL_COMPILE);
+    glBegin(GL_TRIANGLES);
+    for (t = 0; t < modelBuf.tris; t++) {
+        glColor3fv(modelBuf.col[t]);
+        for (c = 0; c < 3; c++) {
+            glNormal3fv(&modelBuf.nor[t][c * 3]);
+            glVertex3fv(&modelBuf.pos[t][c * 3]);
+        }
+    }
+    glEnd();
+    glEndList();
+    models[i].list = list;
+    return list;
+}
+
+/* Moveis do cenario: o modelo .obj da tabela (scenery.c) ou, sem ele, uma caixa de cor.
+ * Modelo de 2 celulas (mesa, sofa, cama): duas celulas vizinhas com o mesmo movel formam uma
+ * peca inteira; uma celula sobrando recebe o mesmo modelo espremido a meia largura. */
+static unsigned char propDone[LEVEL_MAX_H][LEVEL_MAX_W];
+
 static void draw_props(void)
 {
     int x, z;
+    memset(propDone, 0, sizeof propDone);
     for (z = 0; z < g.level.h; z++)
         for (x = 0; x < g.level.w; x++) {
             const PropInfo *pi;
-            if (g.level.tiles[z][x] != TILE_PROP) continue;
-            pi = prop_info(g.level.propKind[z][x]);
-            glColor3fv(pi->color);
-            draw_box(x + 0.5f, z + 0.5f, pi->size, pi->height, pi->size);
+            GLuint list;
+            int kind;
+            if (g.level.tiles[z][x] != TILE_PROP || propDone[z][x]) continue;
+            kind = g.level.propKind[z][x];
+            pi = prop_info(kind);
+            list = pi->model ? get_model(pi->model) : 0;
+            if (!list) {
+                glColor3fv(pi->color);
+                draw_box(x + 0.5f, z + 0.5f, pi->size, pi->height, pi->size);
+                continue;
+            }
+            propDone[z][x] = 1;
+            glPushMatrix();
+            if (pi->span == 2 && x + 1 < g.level.w && g.level.tiles[z][x + 1] == TILE_PROP &&
+                g.level.propKind[z][x + 1] == kind && !propDone[z][x + 1]) {
+                propDone[z][x + 1] = 1;
+                glTranslatef(x + 1.0f, 0.0f, z + 0.5f);          /* as duas celulas */
+            } else {
+                glTranslatef(x + 0.5f, 0.0f, z + 0.5f);
+                if (pi->span == 2) glScalef(0.5f, 1.0f, 1.0f);   /* celula sozinha */
+            }
+            glCallList(list);
+            glPopMatrix();
         }
 }
 
@@ -142,15 +203,39 @@ static void weapon_color(WeaponType w)
     }
 }
 
-/* Arma na mao: cubo pequeno na frente do corpo (o sistema ja esta girado pela mira). */
+/* Modelo da arma (assets/models), deitado de lado para se ver o perfil de cima, com o
+ * comprimento ao longo de x. Devolve 0 se a arma nao tem modelo (quem chama desenha a caixa).
+ * Para uma arma nova: a linha dela aqui, na ordem do enum WeaponType. */
+static const char *WEAPON_MODEL[] = {
+    NULL,                           /* WEAPON_NONE (punho) */
+    "assets/models/taco.obj",       /* WEAPON_BAT */
+    "assets/models/pistola.obj",    /* WEAPON_PISTOL */
+    "assets/models/escopeta.obj",   /* WEAPON_SHOTGUN */
+    "assets/models/rifle.obj",      /* WEAPON_RIFLE */
+};
+
+static int draw_weapon_model(WeaponType w)
+{
+    GLuint list = (w > WEAPON_NONE && w <= WEAPON_RIFLE) ? get_model(WEAPON_MODEL[w]) : 0;
+    if (!list) return 0;
+    glPushMatrix();
+    glRotatef(90.0f, 1, 0, 0);
+    glCallList(list);
+    glPopMatrix();
+    return 1;
+}
+
+/* Arma na mao: o modelo na frente do corpo (o sistema ja esta girado pela mira). */
 static void draw_held_weapon(WeaponType w)
 {
     if (w == WEAPON_NONE) return;
     glPushMatrix();
     glTranslatef(0.45f, 0.0f, 0.0f);
-    glScalef(0.35f, 0.15f, 0.15f);
-    weapon_color(w);
-    glutSolidCube(1.0);
+    if (!draw_weapon_model(w)) {
+        glScalef(0.35f, 0.15f, 0.15f);
+        weapon_color(w);
+        glutSolidCube(1.0);
+    }
     glPopMatrix();
 }
 
@@ -185,8 +270,14 @@ static void draw_pickups(void)
     for (i = 0; i < g.pickupCount; i++) {
         const Pickup *p = &g.pickups[i];
         if (!p->alive) continue;
-        weapon_color(p->weapon);
-        draw_box(p->pos.x, p->pos.y, 0.4f, 0.15f, 0.4f);
+        glPushMatrix();
+        glTranslatef(p->pos.x, 0.08f, p->pos.y);
+        glScalef(1.3f, 1.3f, 1.3f);                  /* um pouco maior, para se achar no chao */
+        if (!draw_weapon_model(p->weapon)) {
+            weapon_color(p->weapon);
+            draw_box(0.0f, 0.0f, 0.4f, 0.15f, 0.4f);
+        }
+        glPopMatrix();
     }
 }
 
@@ -276,9 +367,11 @@ static void draw_shots(void)
             glEnable(GL_LIGHTING);
         } else {
             glRotatef(g.time * 720.0f, 0, 1, 0);     /* arma girando no ar */
-            glScalef(THROW_RADIUS * 2.6f, 0.12f, THROW_RADIUS);
-            weapon_color(b->weapon);
-            glutSolidCube(1.0);
+            if (!draw_weapon_model(b->weapon)) {
+                glScalef(THROW_RADIUS * 2.6f, 0.12f, THROW_RADIUS);
+                weapon_color(b->weapon);
+                glutSolidCube(1.0);
+            }
         }
         glPopMatrix();
     }
