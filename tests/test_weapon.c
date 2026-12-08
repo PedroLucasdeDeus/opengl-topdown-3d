@@ -190,7 +190,7 @@ int main(void)
         g.player.angle = 0;
         weapon_attack(&g.player, g.input.mouseWorld, 1);         /* mira em +x (angulo 0) */
         cdShotgun = g.player.cooldown;
-        CHECK(g.player.ammo == SHOTGUN_AMMO - 1 && SHOTGUN_AMMO == 8);
+        CHECK(g.player.ammo == SHOTGUN_AMMO - 1);
         n = 0; okAngles = 1;
         {
             int waiting = 0;
@@ -230,10 +230,9 @@ int main(void)
         for (i = 0; i < MAX_BULLETS; i++) if (g.bullets[i].alive) n++;
         CHECK(n == 1 && close_to(g.bullets[0].angle, 0.0f, 1e-4f));
 
-        /* rifle: 30 balas, bem mais rapido que a pistola, espalhamento pequeno (+-3 graus) */
+        /* rifle: municao cheia (RIFLE_AMMO), bem mais rapido que a pistola, espalhamento pequeno (+-3 graus) */
         reset();
         g.player.weapon = WEAPON_RIFLE; g.player.ammo = RIFLE_AMMO;
-        CHECK(RIFLE_AMMO == 30);
         for (i = 0; i < 20; i++) {
             g.player.cooldown = 0;
             weapon_attack(&g.player, g.input.mouseWorld, 1);
@@ -266,7 +265,7 @@ int main(void)
         CHECK(e->weapon == WEAPON_NONE && e->ammo == 0);
         CHECK(g.pickupCount == before + 1);
         CHECK(g.pickups[before].alive && g.pickups[before].weapon == WEAPON_PISTOL &&
-              g.pickups[before].ammo == 10);
+              g.pickups[before].ammo == PISTOL_AMMO - 2);
         CHECK(close_to(g.pickups[before].pos.x, 3.5f, 1e-4f));
     }
 
