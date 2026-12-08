@@ -10,7 +10,8 @@ Armas: pistola, escopeta, rifle, faca (baioneta)
   Pistol_1, Shotgun_2, AssaultRifle_1 e Bayonet. Mudancas: so escala e cor.
 
 Taco
-  baseball_bat_psx.glb. PENDENTE: anotar o autor e a licenca (o arquivo veio sem eles).
+  "Old Wooden Baseball Bat" de LonesomeDucky, https://opengameart.org/ (versao PSX, baseball_bat_psx.glb, 84 triangulos).
+  Licenca CC0 1.0 (dominio publico). Mudancas: so escala e cor.
 
 Pecas proprias da dupla (feitas no Blender por script): balcao, geladeira, fogao, pia, vaso (sanitario),
 banheira e caixa de som.
