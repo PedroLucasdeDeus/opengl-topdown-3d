@@ -15,6 +15,7 @@ static GLint    viewport[4];
 
 void render_init(void)
 {
+    anim_init();                      /* quadros das animacoes de execucao (glm) */
     glClearColor(0.05f, 0.04f, 0.09f, 1.0f);
     glEnable(GL_DEPTH_TEST);          /* visibilidade: z-buffer */
     glEnable(GL_CULL_FACE);           /* visibilidade: back-face culling */
@@ -411,15 +412,39 @@ static void draw_pickups(void)
     }
 }
 
+/* Altura do personagem das animacoes no jogo: o modelo tem ~1,97 de altura no Blender. */
+#define ANIM_SCALE 0.55f
+
+/* Execucao: o modelo do jogador vira a animacao da arma com que ele executa (a arma de
+ * fogo ja caiu no chao, entao ela usa a do punho). O modelo esta de pe em y = 0 e olha
+ * para +z; girar 90 - angulo leva +z para a direcao da mira (angulo 0 = +x). */
+static int draw_execution(const Entity *pl)
+{
+    AnimId id = pl->weapon == WEAPON_BAT   ? ANIM_EXEC_BAT
+              : pl->weapon == WEAPON_KNIFE ? ANIM_EXEC_KNIFE
+              :                              ANIM_EXEC;
+    float progress = 1.0f - pl->actionTimer / pl->actionDuration;
+    int ok;
+    glPushMatrix();
+    glTranslatef(pl->pos.x, 0.0f, pl->pos.y);
+    glRotatef(90.0f - pl->angle * 57.29578f, 0, 1, 0);
+    glScalef(ANIM_SCALE, ANIM_SCALE, ANIM_SCALE);
+    glColor3f(1.0f, 0.2f, 0.6f);
+    ok = anim_draw(id, progress);
+    glPopMatrix();
+    return ok;
+}
+
 static void draw_player(void)
 {
     const Entity *pl = &g.player;
     float height = 1.0f;
 
     if (!pl->alive) return;
+    if (pl->action == ACTION_EXECUTE && draw_execution(pl)) return;
     glPushMatrix();
     glColor3f(1.0f, 0.2f, 0.6f);
-    if (pl->action == ACTION_EXECUTE) {
+    if (pl->action == ACTION_EXECUTE) {   /* sem a animacao (arquivos faltando): caixa piscando */
         /* gancho de animacao: progresso de 0 a 1. Por enquanto, agachado e piscando. */
         float progress = 1.0f - pl->actionTimer / pl->actionDuration;
         height = 0.6f;
