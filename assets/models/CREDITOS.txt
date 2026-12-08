@@ -17,8 +17,8 @@ Pecas proprias da dupla (feitas no Blender por script): balcao, geladeira, fogao
 banheira e caixa de som.
 
 Porta (porta.obj, textura assets/textures/porta.tga)
-  Pacote "DoorsAsset" de TheLoafbrr (porta Door_6, atlas "Base Color Brown"). Licenca CC0 (conferir na pagina do pacote).
-  Mudancas: so escala (1,0 x 1,4 x 0,12) e atlas reduzido para 512 px.
+  Pacote "DoorsAsset" de TheLoafbrr (porta Door_2, atlas "Base Color Brown"). Licenca CC0 (conferir na pagina do pacote).
+  Mudancas: so escala (1,0 x 1,5 x 0,12) e atlas reduzido para 512 px.
 
 Texturas (assets/textures/*.tga, geradas por modelos/texturas.py)
   liso, azulejo, carpete, xadrez, pista e parede: procedurais, feitas pela dupla (ruido e padroes em numpy).

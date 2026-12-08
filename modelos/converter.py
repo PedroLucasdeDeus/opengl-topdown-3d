@@ -44,7 +44,7 @@ ENTRADAS = [
     # Porta de madeira (pacote DoorsAsset, CC0): aqui a TEXTURA e mantida (uv=True), pois a malha e uma placa
     # de 6 poligonos e todo o desenho esta no atlas assets/textures/porta.tga (gerado por texturas.py).
     # Origem na dobradica (borda esquerda), espessura centrada, como o draw_doors do render.c espera.
-    dict(nome="porta", arq="portas/Gltf/DoorsAsset.gltf", objeto="Door_6", alvo=(1.0, 0.12, 1.4),
+    dict(nome="porta", arq="portas/Gltf/DoorsAsset.gltf", objeto="Door_2", alvo=(1.0, 0.12, 1.5),
          uv=True, textura="porta.tga", origem="dobradica"),
 ]
 
