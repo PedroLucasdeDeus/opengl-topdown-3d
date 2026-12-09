@@ -522,12 +522,25 @@ static void draw_character(const Entity *e, int slot, float r, float gr, float b
     glTranslatef(e->pos.x, 0.0f, e->pos.y);
     glColor3f(r, gr, b);
 
-    glPushMatrix();                                              /* pernas: direcao do passo */
-    glRotatef(90.0f - e->legsAngle * RAD2DEG, 0, 1, 0);
-    glScalef(ANIM_SCALE, ANIM_SCALE, ANIM_SCALE);
-    if (moving) anim_draw(ANIM_WALK, fmodf(e->walkPhase, WALK_STRIDE) / WALK_STRIDE);
-    else        anim_draw(POSE_LEGS, 0.0f);
-    glPopMatrix();
+    /* Pernas: direcao do passo. O modelo so sabe andar de frente; se o passo aponta para o lado
+     * oposto ao da mira (andando de costas, ou parado depois de andar de costas), virar as pernas
+     * para tras deixaria os pes para tras e o tronco para a frente (efeito "curupira"). Entao,
+     * quando o passo forma mais de 90 graus com a mira, as pernas giram 180 graus e a caminhada
+     * toca ao contrario: elas ficam de frente para a mira e andam de costas. */
+    {
+        float legs = e->legsAngle;
+        float stride = fmodf(e->walkPhase, WALK_STRIDE) / WALK_STRIDE;
+        if (cosf(legs - e->angle) < 0.0f) {
+            legs += 3.14159265f;
+            stride = 1.0f - stride;
+        }
+        glPushMatrix();
+        glRotatef(90.0f - legs * RAD2DEG, 0, 1, 0);
+        glScalef(ANIM_SCALE, ANIM_SCALE, ANIM_SCALE);
+        if (moving) anim_draw(ANIM_WALK, stride);
+        else        anim_draw(POSE_LEGS, 0.0f);
+        glPopMatrix();
+    }
 
     glPushMatrix();                                              /* corpo: direcao da mira */
     glRotatef(90.0f - e->angle * RAD2DEG, 0, 1, 0);
