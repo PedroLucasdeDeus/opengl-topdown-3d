@@ -218,8 +218,8 @@ typedef enum {
 } SoundId;
 
 /* ---------- Modo dificil (H no menu liga/desliga; g.hardMode) ---------- */
-#define HARD_REACT_MULT   0.8f    /* tempo de reacao dos inimigos*/
-#define HARD_RANGE_MULT   1.5f    /* alcance da visao e distancia de tiro dos inimigos */
+#define HARD_REACT_MULT   0.9f    /* tempo de reacao dos inimigos*/
+#define HARD_RANGE_MULT   1.2f    /* alcance da visao e distancia de tiro dos inimigos */
 #define HARD_AIM_SPREAD   4.0f    /* erro de mira dos inimigos, em graus (+-) */
                                   /* + o jogador pega a arma com metade da municao (player.c) */
 
