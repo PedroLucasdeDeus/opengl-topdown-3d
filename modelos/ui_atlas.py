@@ -4,10 +4,12 @@ Rodar (na raiz do projeto):  python modelos/ui_atlas.py [previa.png]
 Tudo e silhueta BRANCA com transparencia: o jogo pinta cada sprite com glColor (rosa, ciano, amarelo...)
 e desenha uma copia preta deslocada para a sombra, como na interface do Hotline Miami.
 
-Disposicao do atlas (256 x 128 px, origem no canto de cima a esquerda):
+Disposicao do atlas (256 x 256 px, origem no canto de cima a esquerda):
   y   0..47  : fonte 5x7 em celulas de 8x8, ASCII 32..127 (16 colunas); o desenho ocupa o canto 5x7
   y  64..95  : icones de 32x32: punho, taco, faca, pistola, escopeta, rifle, esquiva, caveira
   y  96..127 : icones de 32x32: mira, seta, bala
+  y 128..159 : fonte de EXIBICAO (titulos, placar, botoes): a mesma 5x7, inclinada (italico),
+               celulas de 10x8, ASCII 32..127 (25 colunas); o desenho ocupa o canto 9x7
 O ui.c (src/) tem as mesmas coordenadas: ao mudar o desenho aqui, o desenho do jogo muda sozinho;
 ao mudar a POSICAO, mude tambem a tabela do ui.c.
 """
@@ -16,7 +18,7 @@ import struct
 import sys
 import zlib
 
-W, H = 256, 128
+W, H = 256, 256
 px = [[0] * W for _ in range(H)]          # alfa 0..255
 
 
@@ -110,6 +112,22 @@ for code in range(32, 128):
         for i, c in enumerate(row):
             if c == '#':
                 put(cx + i, cy + j)
+
+# ---------------------------------------------------------------- fonte de exibicao (negrito + italico)
+# Sai da propria 5x7: cada linha desliza para a direita
+# quanto mais perto do topo (italico leve: 0 px embaixo, 2 px em cima). Um desenho so, dois estilos.
+DISP_X0, DISP_Y0, DISP_CW, DISP_CH, DISP_COLS = 0, 128, 10, 8, 25
+for code in range(32, 128):
+    rows = GLYPHS.get(chr(code))
+    if not rows:
+        continue
+    i = code - 32
+    cx, cy = DISP_X0 + (i % DISP_COLS) * DISP_CW, DISP_Y0 + (i // DISP_COLS) * DISP_CH
+    for j, row in enumerate(rows):
+        shift = (6 - j) // 3
+        for k, c in enumerate(row):
+            if c == '#':
+                put(cx + k + shift, cy + j)
 
 # ---------------------------------------------------------------- icones 32x32
 
