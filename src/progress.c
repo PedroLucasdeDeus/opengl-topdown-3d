@@ -1,5 +1,6 @@
 /* progress.c - lista de fases, menu, pausa e transicoes entre os estados do jogo.
  *
+ * Os estados (GameState) formam uma maquina de estados; g.state diz em qual o jogo esta.
  * MENU -> PLAYING -> LEVEL_CLEAR -> proxima fase (a ultima vai para WIN); PLAYING -> DEAD (R
  * recomeca) e PLAYING <-> PAUSED, que abre OPTIONS (settings.c). Uma fase nova e uma linha
  * na tabela LEVELS, mais o arquivo em assets/levels/ (formato no level.c).
@@ -14,6 +15,7 @@ typedef struct {
     const char *name;    /* nome mostrado no menu */
 } LevelInfo;
 
+/* Tabela de fases, na ordem do menu e da progressao. */
 static const LevelInfo LEVELS[] = {
     { "assets/levels/fase1.txt", "Casa" },
     { "assets/levels/fase2.txt", "Restaurante" },
@@ -39,16 +41,17 @@ void game_start_level(int index)
         return;
     }
     g.levelIndex = index;
-    memset(&g.player, 0, sizeof g.player);
-    memset(g.bullets, 0, sizeof g.bullets);
+    memset(&g.player, 0, sizeof g.player);   /* zera tudo: sem arma (punho), sem acao, sem recarga */
+    memset(g.bullets, 0, sizeof g.bullets);  /* nenhum tiro da fase anterior sobra */
     g.player.pos = g.level.playerSpawn;
-    g.player.radius = 0.35f;
+    g.player.radius = 0.35f;                 /* circulo de colisao do corpo, em celulas */
     g.player.alive = 1;
     g.score = g.levelStartScore;
     g.combo = 0;
     g.state = STATE_PLAYING;
 }
 
+/* Quantos inimigos ainda contam: derrubado (atordoado) tem alive = 1; so a execucao o mata. */
 int enemies_alive(void)
 {
     int i, n = 0;
@@ -67,6 +70,7 @@ void progress_update(void)
     g.state = (g.levelIndex + 1 < LEVEL_TOTAL) ? STATE_LEVEL_CLEAR : STATE_WIN;
 }
 
+/* Partida nova a partir do menu: pontuacao zerada, diferente de passar de fase (acumula). */
 static void start_run(int index)
 {
     g.levelStartScore = 0;      /* partida nova: zera os pontos */
@@ -90,7 +94,8 @@ int progress_escape(void)
     return 0;
 }
 
-/* Teclas que so valem fora do jogo em andamento. W/S (ou setas) e 1-9 escolhem a fase no menu;
+/* Teclas que so valem fora do jogo em andamento: cada case e um estado da maquina de estados e as
+ * transicoes mudam g.state. W/S (ou setas) e 1-9 escolhem a fase no menu;
  * Enter ou espaco confirmam; O abre as opcoes. P pausa e despausa. */
 void progress_key(unsigned char key)
 {

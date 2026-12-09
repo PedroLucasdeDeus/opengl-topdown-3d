@@ -1,5 +1,5 @@
-/* settings.c - opcoes do jogador, sem OpenGL: teclas reconfiguraveis, acessibilidade (paletas,
- * anel nos personagens, efeitos reduzidos, tamanho da interface) e o arquivo config.txt.
+/* settings.c - opcoes do jogador, sem OpenGL: teclas reconfiguraveis, acessibilidade (paletas
+ * para daltonismo, anel nos personagens, efeitos reduzidos, tamanho da interface) e o arquivo config.txt.
  * Tecla em uso por outra acao troca com ela; teclas reservadas (Esc, Enter, R, M, T, P, Q) nao
  * podem ser atribuidas. As setas chegam como KEY_UP...KEY_RIGHT (128..131).
  */
@@ -7,6 +7,8 @@
 #include <string.h>
 #include "game.h"
 
+/* Configuracao atual (global, como o g); a ordem dos campos e a de Settings no game.h:
+ * teclas, modo de cor, anel, efeitos reduzidos, tamanho da interface (1 = normal). */
 Settings cfg = { { 'w', 's', 'a', 'd', 'e', ' ' }, 0, 0, 0, 1 };
 const char *settings_path = NULL;       /* arquivo gravado a cada mudanca (NULL = nao grava) */
 
@@ -15,6 +17,9 @@ static float msgUntil = 0.0f;
 
 /* ---------- paletas ---------- */
 
+/* Uma paleta por modo de cor, na ordem de COLOR_NAMES. Cada linha tem as 9 cores de Palette (RGB, 0 a 1).
+ * Os modos de daltonismo trocam os pares dificeis de distinguir (ex.: rosa/amarelo, vermelho/verde)
+ * por azul/amarelo; alto contraste usa so cores saturadas. */
 static const Palette PALETTES[COLOR_MODES] = {
     /* player           enemy             dodge             accent            light             bad               good              gold              enemyShot */
     { {1.00f,0.20f,0.60f}, {0.95f,0.75f,0.15f}, {0.60f,0.95f,1.00f}, {0.15f,0.90f,1.00f}, {1.00f,0.85f,0.20f}, {1.00f,0.10f,0.25f}, {0.10f,0.80f,1.00f}, {1.00f,0.75f,0.10f}, {1.00f,0.50f,0.10f} },  /* normal */
@@ -26,6 +31,7 @@ static const Palette PALETTES[COLOR_MODES] = {
 static const char *const COLOR_NAMES[COLOR_MODES] = { "NORMAL", "PROTANOPIA", "DEUTERANOPIA", "TRITANOPIA", "ALTO CONTRASTE" };
 static const char *const SIZE_NAMES[3] = { "PEQUENO", "NORMAL", "GRANDE" };
 
+/* Paleta do modo atual (indice invalido cai na normal); render.c e ui.c leem as cores daqui. */
 const Palette *palette(void)
 {
     int m = cfg.colorMode;
@@ -34,18 +40,22 @@ const Palette *palette(void)
 
 /* ---------- teclas ---------- */
 
+/* A tecla configurada para a acao esta apertada agora? O resto do jogo nunca testa letras fixas. */
 int action_down(Action a)
 {
     return g.input.keys[cfg.keys[a]];
 }
 
+/* Teclas de fabrica, na ordem de Action: cima, baixo, esquerda, direita, esquiva, executar/pegar. */
 static const unsigned char DEFAULT_KEYS[ACT_COUNT] = { 'w', 's', 'a', 'd', 'e', ' ' };
 
+/* Teclas fixas do jogo (27 = Esc, 13 = Enter) que nao podem virar acao. */
 int key_is_reserved(unsigned char key)
 {
     return key == 27 || key == 13 || key == 'r' || key == 'm' || key == 't' || key == 'p' || key == 'q';
 }
 
+/* Escreve em 'out' (n bytes) o nome da tecla para mostrar no menu. */
 void key_name(unsigned char key, char *out, int n)
 {
     if      (key == ' ')       snprintf(out, n, "ESPACO");
@@ -68,6 +78,7 @@ int bind_key(Action a, unsigned char key)
     return 1;
 }
 
+/* Volta tudo ao padrao (o menu de opcoes chama em "Restaurar padrao"). */
 void settings_defaults(void)
 {
     memcpy(cfg.keys, DEFAULT_KEYS, sizeof cfg.keys);
@@ -80,8 +91,10 @@ void settings_defaults(void)
 
 /* ---------- arquivo ---------- */
 
+/* Nome de cada tecla no config.txt, formato "nome=valor" por linha (o valor e o codigo da tecla). */
 static const char *const KEY_FILE_NAMES[ACT_COUNT] = { "cima", "baixo", "esquerda", "direita", "esquiva", "executar" };
 
+/* Grava o config.txt (uma linha por opcao). 0 = nao conseguiu abrir o arquivo. */
 int settings_save(const char *path)
 {
     FILE *f = fopen(path, "w");
@@ -99,8 +112,8 @@ int settings_load(const char *path)
 {
     FILE *f = fopen(path, "r");
     char line[96], name[32];
-    int v, i, j, bad = 0;
-    unsigned char keys[ACT_COUNT];
+    int v, i, j, bad = 0;           /* v = valor lido da linha; bad = 1 invalida o conjunto de teclas */
+    unsigned char keys[ACT_COUNT];  /* teclas lidas, so valem se todas forem validas e diferentes */
 
     if (!f) return 0;
     memcpy(keys, cfg.keys, sizeof keys);
@@ -125,6 +138,7 @@ int settings_load(const char *path)
     return 1;
 }
 
+/* Grava as opcoes a cada mudanca (so se settings_path foi definido; os testes nao definem). */
 static void autosave(void)
 {
     if (settings_path) settings_save(settings_path);
@@ -132,6 +146,7 @@ static void autosave(void)
 
 /* ---------- menu de opcoes ---------- */
 
+/* Linhas do menu de opcoes: as primeiras ACT_COUNT sao as teclas (mesmo indice de Action), depois o resto. */
 enum { ROW_COLOR = ACT_COUNT, ROW_RING, ROW_FLASH, ROW_SIZE, ROW_LINES, ROW_RESET, ROW_BACK, ROW_COUNT };
 
 static const char *const ACTION_LABELS[ACT_COUNT] = {
@@ -140,11 +155,13 @@ static const char *const ACTION_LABELS[ACT_COUNT] = {
 
 int options_rows(void) { return ROW_COUNT; }
 
+/* Aviso temporario (1,6 s, contado em g.time) ou NULL. */
 const char *options_message(void)
 {
     return (msg && g.time < msgUntil) ? msg : NULL;
 }
 
+/* Texto da linha i: 'label' e o nome da opcao, 'value' o valor atual (ambos com n bytes). */
 void options_row_text(int i, char *label, char *value, int n)
 {
     value[0] = '\0';
@@ -165,6 +182,7 @@ void options_row_text(int i, char *label, char *value, int n)
     }
 }
 
+/* Entra no menu de opcoes (STATE_OPTIONS) guardando em g.optionsReturn o estado para onde voltar. */
 void options_open(GameState from)
 {
     g.optionsReturn = from;
@@ -193,6 +211,7 @@ static void change_row(int row, int dir)
     autosave();
 }
 
+/* Enter na linha: tecla = comeca a captura; restaurar e voltar agem; o resto muda o valor. */
 static void activate_row(int row)
 {
     if (row < ACT_COUNT)          { g.optCapture = 1; msg = NULL; }   /* o proximo toque vira a tecla */
@@ -201,7 +220,8 @@ static void activate_row(int row)
     else                          change_row(row, 1);
 }
 
-/* Teclas do menu de opcoes (estado STATE_OPTIONS). */
+/* Teclas do menu de opcoes (estado STATE_OPTIONS). Em captura (g.optCapture) a proxima tecla vira
+ * a tecla da acao escolhida em vez de navegar. */
 void options_key(unsigned char key)
 {
     int confirm = (key == 13 || key == ' ');

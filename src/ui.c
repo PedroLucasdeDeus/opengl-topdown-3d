@@ -1,9 +1,10 @@
 /* ui.c - interface 2D: menu, HUD, mira, pausa, opcoes e telas de fim.
  *
- * Visual de fita VHS. Tudo sai de um spritesheet (assets/textures/ui.tga, gerado por
- * modelos/ui_atlas.py): fonte 5x7, a mesma fonte inclinada e icones, em silhuetas brancas
- * pintadas com glColor. O resto e quadrilatero e leque de triangulos. Ampliacao sem
- * suavizacao, em escala inteira (unit); sem o atlas, o jogo roda sem interface.
+ * Visual de fita VHS. Tudo sai de um spritesheet (atlas de textura, assets/textures/ui.tga, gerado
+ * por modelos/ui_atlas.py): fonte de pixels (bitmap font) 5x7, a mesma fonte inclinada e icones, em
+ * silhuetas brancas pintadas com glColor. O resto e quadrilatero e leque de triangulos. Ampliacao
+ * sem suavizacao, em escala inteira (unit); sem o atlas, o jogo roda sem interface.
+ * Toda funcao de desenho fica entre begin_ui e end_ui, que montam a projecao 2D em pixels.
  */
 #include <ctype.h>
 #include <math.h>
@@ -19,7 +20,11 @@
 #define ATLAS_W 256
 #define ATLAS_H 256
 
-/* fonte de exibicao: celulas de 10x8 a partir de y = 128, 25 por linha, ASCII 32..127 (desenho 9x7) */
+/* Layout do atlas (256x256, y contado a partir de cima; ver o cabecalho do ui_atlas.py):
+ *   fonte pequena: y 0..47, celulas 8x8, 16 por linha (usada direto em text_raw);
+ *   icones 32x32: y 64 (8 primeiros do enum Icon) e y 96 (o resto);
+ *   fonte de exibicao: celulas de 10x8 a partir de y = 128, 25 por linha, ASCII 32..127 (desenho 9x7).
+ * A celula de um caractere c fica na linha/coluna (c - 32) / colunas e (c - 32) % colunas. */
 #define DISP_Y0  128
 #define DISP_CW  10
 #define DISP_CH  8
@@ -31,9 +36,11 @@ typedef enum {                       /* na ordem em que estao no atlas (cantos e
     ICON_CROSS, ICON_ARROW, ICON_BULLET
 } Icon;
 
-static GLuint atlas;
-static int    atlasOk = 0;
+static GLuint atlas;            /* nome da textura do spritesheet */
+static int    atlasOk = 0;      /* 0 = atlas nao carregou: todas as telas viram no-op */
 
+/* Carrega o spritesheet como textura RGBA. GL_NEAREST (sem suavizar) mantem o pixel quadrado ao
+ * ampliar; GL_CLAMP impede que o sprite vizinho "sangre" pela borda. */
 void ui_init(void)
 {
     TexImage img;
@@ -53,8 +60,9 @@ void ui_init(void)
 
 /* ---------- cores ---------- */
 
-/* Tres cores de destaque. No modo normal sao as da identidade (vermelho, verde acido, osso); nos modos de
- * daltonismo e alto contraste vem da paleta (settings.c), que ja foi escolhida para cada tipo de visao. */
+/* Tres cores de destaque (RGB 0..1). No modo normal sao as da identidade (vermelho, verde acido, osso);
+ * nos modos de acessibilidade (daltonismo e alto contraste) vem da paleta (settings.c), que ja foi
+ * escolhida para cada tipo de visao. COLOR3 expande um vetor em tres argumentos r, g, b de glColor. */
 static float cRed[3], cLime[3], cCream[3];
 #define COLOR3(c) (c)[0], (c)[1], (c)[2]
 #define C_RED    COLOR3(cRed)
@@ -65,14 +73,21 @@ static float cRed[3], cLime[3], cCream[3];
 
 /* ---------- desenho basico (projecao em pixels, origem em CIMA a esquerda) ---------- */
 
+/* screenW, screenH: tamanho da janela em pixels, relido a cada quadro em begin_ui.
+ * unit: fator de escala da interface (1 "pixel de arte" = unit pixels de tela).
+ * pal: paleta de cores do modo de cor atual (settings.c). */
 static int screenW, screenH, unit;
 static const Palette *pal;
 
+/* Prepara o desenho 2D (HUD, menus) por cima da cena 3D: calcula a escala, escolhe as cores, desliga
+ * luz, z-buffer e culling, liga o blending (alfa) e troca a projecao por uma ortografica em pixels. */
 static void begin_ui(void)
 {
     int k;
     screenW = glutGet(GLUT_WINDOW_WIDTH);
     screenH = glutGet(GLUT_WINDOW_HEIGHT);
+    /* unit e a altura da janela dividida por 384 (arredondada): a interface acompanha o tamanho da
+     * janela em passos inteiros, sem borrar os pixels. O ajuste do usuario soma -1, 0 ou +1. */
     unit = (screenH + 192) / 384 + (cfg.uiSize - 1);   /* 768 -> 2, 1080 -> 3, 1440 -> 4; opcao: -1, 0 ou +1 */
     if (unit < 1) unit = 1;
     pal = palette();
@@ -83,20 +98,23 @@ static void begin_ui(void)
     } else {
         for (k = 0; k < 3; k++) { cRed[k] = pal->player[k]; cLime[k] = pal->accent[k]; cCream[k] = pal->light[k]; }
     }
-    glDisable(GL_LIGHTING);
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_CULL_FACE);
-    glEnable(GL_BLEND);
+    glDisable(GL_LIGHTING);          /* a interface tem cor propria, sem iluminacao */
+    glDisable(GL_DEPTH_TEST);        /* desenha por cima de tudo, na ordem das chamadas */
+    glDisable(GL_CULL_FACE);         /* os quadrilateros inclinados podem ter qualquer orientacao */
+    glEnable(GL_BLEND);              /* blending: cor final = cor * alfa + fundo * (1 - alfa) */
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glMatrixMode(GL_PROJECTION);
-    glPushMatrix();
+    glPushMatrix();                  /* guarda a projecao 3D da cena para o end_ui restaurar */
     glLoadIdentity();
+    /* projecao ortografica: 1 unidade = 1 pixel, x de 0 a screenW e y de 0 (topo) a screenH (base).
+     * Passar bottom = screenH e top = 0 inverte o eixo y, dando a origem em cima a esquerda. */
     glOrtho(0, screenW, screenH, 0, -1, 1);
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
     glLoadIdentity();
 }
 
+/* Desfaz o begin_ui: devolve as matrizes e os estados que a cena 3D espera (luz, z-buffer, culling). */
 static void end_ui(void)
 {
     glPopMatrix();
@@ -110,6 +128,8 @@ static void end_ui(void)
     glEnable(GL_LIGHTING);
 }
 
+/* Primitivas: retangulo cheio de cor (x, y = canto de cima a esquerda; w, h em pixels; a = alfa).
+ * O "g_" evita o choque com a variavel global g (Game). */
 static void rect(float x, float y, float w, float h, float r, float g_, float b, float a)
 {
     glDisable(GL_TEXTURE_2D);
@@ -119,7 +139,8 @@ static void rect(float x, float y, float w, float h, float r, float g_, float b,
     glEnd();
 }
 
-/* Faixa inclinada para a direita (como as letras): o topo anda 'lean' pixels para a direita. */
+/* Barra inclinada: paralelogramo, ou seja, um retangulo com o topo (y) deslocado 'lean' pixels para a
+ * direita e a base (y + h) no lugar. Da o ar de italico das placas e botoes. */
 static void slant_bar(float x, float y, float w, float h, float lean, float r, float g_, float b, float a)
 {
     glDisable(GL_TEXTURE_2D);
@@ -129,7 +150,8 @@ static void slant_bar(float x, float y, float w, float h, float lean, float r, f
     glEnd();
 }
 
-/* Quadrilatero com alfa diferente em cima e embaixo (esfumaca as bordas da tela). */
+/* Quadrilatero com alfa diferente em cima e embaixo: a GPU interpola a cor entre os vertices, o que
+ * faz o degrade (esfumaca as bordas da tela; usado na vinheta). fade_h faz o mesmo na horizontal. */
 static void fade_v(float x, float y, float w, float h, float aTop, float aBottom, float r, float g_, float b)
 {
     glDisable(GL_TEXTURE_2D);
@@ -148,6 +170,8 @@ static void fade_h(float x, float y, float w, float h, float aLeft, float aRight
     glEnd();
 }
 
+/* Disco: leque de triangulos (TRIANGLE_FAN) com centro (cx, cy) e 16 pontas na borda, 22,5 graus cada
+ * (i * PI/8 rad); 17 vertices na borda fecham o circulo. */
 static void disc(float cx, float cy, float rad, float r, float g_, float b, float a)
 {
     int i;
@@ -169,10 +193,14 @@ static void triangle(float x0, float y0, float x1, float y1, float x2, float y2,
     glEnd();
 }
 
-/* Pedaco do atlas (em pixels do atlas, origem em cima) desenhado em (x, y) com w x h pixels de tela. */
+/* Pedaco do atlas (em pixels do atlas, origem em cima) desenhado em (x, y) com w x h pixels de tela.
+ * E a base de todo texto e icone: um quadrilatero com o retangulo (ax, ay, aw, ah) do spritesheet
+ * como textura. O sprite e branco com alfa; glColor com GL_MODULATE multiplica e pinta a silhueta. */
 static void sprite(float x, float y, float w, float h, int ax, int ay, int aw, int ah,
                    float r, float g_, float b, float a)
 {
+    /* coordenadas de textura (u, v) vao de 0 a 1; u e a coluna dividida pela largura do atlas.
+     * No OpenGL v = 0 e a linha de baixo da imagem, mas ay conta a partir de cima, entao v = 1 - ay/H. */
     float u0 = (float)ax / ATLAS_W, u1 = (float)(ax + aw) / ATLAS_W;
     float v0 = 1.0f - (float)ay / ATLAS_H, v1 = 1.0f - (float)(ay + ah) / ATLAS_H;   /* v=1 e o topo */
     glEnable(GL_TEXTURE_2D);
@@ -186,14 +214,17 @@ static void sprite(float x, float y, float w, float h, int ax, int ay, int aw, i
     glEnd();
 }
 
-static float hash01(int n)             /* numero "aleatorio" fixo por n: as gotas nao mudam de lugar */
+/* Numero pseudoaleatorio em 0..1 que depende so de n (mistura de bits, hash inteiro): mesma entrada,
+ * mesma saida. Assim as gotas e o rasgo nao "tremem" de um quadro para o outro; so mudam com n. */
+static float hash01(int n)
 {
     unsigned x = (unsigned)n * 2654435761u;
     x ^= x >> 15; x *= 2246822519u; x ^= x >> 13;
     return (float)(x & 0xFFFF) / 65535.0f;
 }
 
-/* Efeito que pisca: sempre aceso quando o jogador reduziu os efeitos (acessibilidade). */
+/* Efeito que pisca: aceso durante 'duty' (0..1) de cada 'period' segundos; sempre aceso quando o
+ * jogador reduziu os efeitos piscantes (acessibilidade). */
 static int flash_on(float period, float duty)
 {
     return cfg.reduceFlash || fmodf(g.time, period) < period * duty;
@@ -201,7 +232,9 @@ static int flash_on(float period, float duty)
 
 /* ---------- texto ---------- */
 
-/* Fonte pequena: cada letra ocupa 5 x 7 px do atlas, num passo de 6 px. So maiusculas. */
+/* Fonte de pixels (bitmap font) pequena: cada letra ocupa 5 x 7 px do atlas, num passo de 6 px.
+ * So maiusculas. O atlas guarda o ASCII 32..127 em ordem; glyph_index da a posicao do caractere
+ * nessa sequencia (espaco = 0), e fora da faixa vira '?'. */
 static int glyph_index(char c)
 {
     int i = toupper((unsigned char)c);
@@ -209,12 +242,15 @@ static int glyph_index(char c)
     return i - 32;
 }
 
+/* Largura em pixels de tela: n letras de passo 6, menos 1 de espaco depois da ultima, vezes a escala. */
 static int text_width(const char *s, int scale)
 {
     int n = (int)strlen(s);
     return n > 0 ? (n * 6 - 1) * scale : 0;
 }
 
+/* Desenha o texto letra por letra: a celula da letra i no atlas fica na coluna i % 16 e na linha
+ * i / 16 da grade de celulas 8x8, ou seja, no pixel ((i % 16) * 8, (i / 16) * 8). */
 static void text_raw(float x, float y, const char *s, int scale, float r, float g_, float b, float a)
 {
     for (; *s; s++, x += 6 * scale) {
@@ -242,14 +278,17 @@ static void text_right(float rx, float y, const char *s, int scale, float r, flo
     text(rx - text_width(s, scale), y, s, scale, r, g_, b, a);
 }
 
-/* Fonte de exibicao (inclinada). O texto e desenhado em 3 faixas horizontais, que podem ser
- * deslocadas em separado para dar o "rasgo" da imagem de fita. */
+/* Fonte de exibicao (inclinada, passo DISP_ADV). O texto e desenhado em 3 faixas horizontais, que podem
+ * ser deslocadas em separado para dar o "rasgo" da imagem de fita. */
 static int dtext_width(const char *s, int scale)
 {
     int n = (int)strlen(s);
     return n > 0 ? n * DISP_ADV * scale : 0;
 }
 
+/* o0, o1, o2 = deslocamento horizontal (pixels de tela) da faixa de cima, do meio e de baixo. Cada
+ * faixa cobre as linhas ROW0..ROW1 do desenho de 7 linhas da letra (0-3, 3-5, 5-7) e vira um sprite
+ * separado: pedaco da celula (coluna i % 25, linha i / 25 da grade 10x8, a partir de y = DISP_Y0). */
 static void dtext_strips(float x, float y, const char *s, int scale, float r, float g_, float b, float a,
                          float o0, float o1, float o2)
 {
@@ -286,11 +325,12 @@ static void dtext_extrude(float x, float y, const char *s, int scale, int depth,
  * 'glitch' (0..1) forca a imagem a "rasgar": faixas horizontais da letra deslocadas, de vez em quando. */
 static void dtitle(float x, float y, const char *s, int scale, float glitch)
 {
-    static const float shade[3] = { 0.30f, 0.03f, 0.10f };
-    float split = (0.7f + 2.0f * glitch) * scale * 0.5f;
-    float o0 = 0.0f, o1 = 0.0f, o2 = 0.0f;
+    static const float shade[3] = { 0.30f, 0.03f, 0.10f };   /* cor do relevo */
+    float split = (0.7f + 2.0f * glitch) * scale * 0.5f;     /* afastamento das copias verde e vermelha */
+    float o0 = 0.0f, o1 = 0.0f, o2 = 0.0f;                   /* deslocamento das 3 faixas (rasgo) */
     int d;
     if (glitch > 0.0f && !cfg.reduceFlash) {
+        /* step muda 24 vezes por segundo; o hash sorteia um deslocamento fixo dentro de cada passo */
         int step = (int)(g.time * 24.0f);
         o0 = (hash01(step * 3 + 1) - 0.5f) * 5.0f * scale * glitch;
         o1 = (hash01(step * 3 + 2) - 0.5f) * 9.0f * scale * glitch;
@@ -303,19 +343,22 @@ static void dtitle(float x, float y, const char *s, int scale, float glitch)
     dtext_strips(x, y, s, scale, C_CREAM, 1.0f, o0, o1, o2);
 }
 
-/* Maior escala (ate 'base') em que o texto cabe em 'maxW' pixels. */
+/* Maior escala inteira (ate 'base') em que o texto pequeno cabe em 90% da largura da janela. */
 static int fit_scale(const char *s, int base)
 {
     while (base > 1 && text_width(s, base) > screenW * 9 / 10) base--;
     return base;
 }
 
+/* O mesmo para a fonte de exibicao, com a largura maxima 'maxW' em pixels. */
 static int fit_dscale(const char *s, int base, float maxW)
 {
     while (base > 1 && dtext_width(s, base) > maxW) base--;
     return base;
 }
 
+/* Icone 32x32 do atlas, ampliado para size x size. A grade de icones tem 8 por linha: os ids 0..7
+ * ficam em y = 64 e os demais em y = 96; a coluna e o id (ou id - 8) vezes 32. */
 static void draw_icon(Icon id, float x, float y, float size, float r, float g_, float b, float a)
 {
     int ax = (id < 8 ? id : id - 8) * 32, ay = id < 8 ? 64 : 96;
@@ -341,7 +384,8 @@ static void drips(float depth, float alpha)
     }
 }
 
-/* Linhas de varredura: uma faixa escura fina a cada poucos pixels, como em um monitor de tubo. */
+/* Linhas de varredura (scanlines): uma faixa escura fina (unit pixels) a cada 3 * unit pixels, como em
+ * um monitor de tubo; todas as faixas vao em um unico glBegin(GL_QUADS). */
 static void scanlines(float alpha)
 {
     float y, step = 3.0f * unit;
@@ -355,7 +399,8 @@ static void scanlines(float alpha)
     glEnd();
 }
 
-/* Bordas escuras (a lente da camera). */
+/* Vinheta: bordas escuras (a lente da camera). Quatro degrades (fade_v/fade_h) do alfa 'strength' na
+ * borda ate 0 para dentro: faixas de 24% da altura em cima e embaixo, 16% da largura nos lados. */
 static void vignette(float strength)
 {
     float eh = screenH * 0.24f, ew = screenW * 0.16f;
@@ -365,11 +410,14 @@ static void vignette(float strength)
     fade_h(screenW - ew, 0.0f, ew, (float)screenH, 0.0f, strength, 0.02f, 0.0f, 0.04f);
 }
 
-/* Faixa clara que desce devagar pela tela: o "rastreio" da fita. */
+/* Faixa clara que desce devagar pela tela: o "rastreio" da fita. Dois degrades (claro no meio) mais
+ * uma linha fina no centro. */
 static void tracking_band(void)
 {
     float p, y, h;
     if (cfg.reduceFlash) return;
+    /* p cresce 0,16 por segundo e volta a 0 em 1,35; o -0,18 faz a faixa nascer acima da tela e
+     * sair por baixo, com uma pausa em que ela nao aparece */
     p = fmodf(g.time * 0.16f, 1.35f);
     y = (p - 0.18f) * screenH;
     h = 0.07f * screenH;
@@ -378,7 +426,9 @@ static void tracking_band(void)
     rect(0.0f, y + h * 0.5f, (float)screenW, unit, C_CREAM, 0.10f);
 }
 
-/* Faixa de aviso: segmentos inclinados alternando a cor e o preto (a fita zebrada de "perigo"). */
+/* Faixa de aviso: segmentos inclinados alternando a cor e o preto (a fita zebrada de "perigo").
+ * Fundo preto e, por cima, uma barra colorida a cada 2 * seg pixels (seg = largura de cada listra);
+ * 'scroll' desloca as listras, o que faz a faixa rolar. */
 static void hazard_strip(float x, float y, float w, float h, float scroll, float r, float g_, float b, float a)
 {
     float seg = h * 1.6f, sx;
@@ -391,10 +441,11 @@ static void hazard_strip(float x, float y, float w, float h, float scroll, float
     }
 }
 
-/* Cantos de enquadramento do visor, e o "contador de fita". */
+/* Cantos de enquadramento do visor (viewfinder): em cada canto da tela, a 'inset' pixels da borda,
+ * dois retangulos finos (um horizontal e um vertical) de comprimento 'len' formam um "L". */
 static void viewfinder(float inset, float len, float alpha)
 {
-    float t = (float)unit;
+    float t = (float)unit;      /* espessura do traco */
     float x0 = inset, y0 = inset, x1 = screenW - inset, y1 = screenH - inset;
     rect(x0, y0, len, t, C_CREAM, alpha);       rect(x0, y0, t, len, C_CREAM, alpha);
     rect(x1 - len, y0, len, t, C_CREAM, alpha); rect(x1 - t, y0, t, len, C_CREAM, alpha);
@@ -402,6 +453,7 @@ static void viewfinder(float inset, float len, float alpha)
     rect(x1 - len, y1 - t, len, t, C_CREAM, alpha); rect(x1 - t, y1 - len, t, len, C_CREAM, alpha);
 }
 
+/* Formata segundos como "MM:SS", o contador de fita (minutos de 0 a 99). */
 static void tape_time(char *out, int n, float seconds)
 {
     int s = (int)seconds;
@@ -435,19 +487,22 @@ static const char *weapon_label(WeaponType w)
 }
 
 /* Pontos ganhos aparecem como "+100" subindo ao lado do placar e sumindo; e o relogio da fase conta aqui. */
-#define POPUPS 6
-#define POPUP_LIFE 1.3f
-static struct { int value; float age; } popups[POPUPS];
+#define POPUPS 6            /* quantos "+N" cabem ao mesmo tempo */
+#define POPUP_LIFE 1.3f     /* duracao de cada um, em segundos */
+static struct { int value; float age; } popups[POPUPS];     /* value = 0: espaco livre; age em segundos */
+/* valores do quadro anterior, para detectar mudancas (pontos que subiram, fase nova ou reiniciada) */
 static int   lastScore = -1, lastAlive = -1, lastLevel = -1;
-static float levelClock = 0.0f;
+static float levelClock = 0.0f;                              /* segundos jogando na fase atual */
 
+/* Atualiza, uma vez por quadro, os "+N" (idade e remocao), cria um novo quando o placar sobe e
+ * avanca o relogio da fase. O dt sai da diferenca de g.time, porque o ui nao recebe o dt do jogo. */
 static void update_popups(void)
 {
     static float lastTime = 0.0f;
     float dt = g.time - lastTime;
     int i, alive = enemies_alive();
     lastTime = g.time;
-    if (dt < 0.0f || dt > 0.5f) dt = 0.0f;
+    if (dt < 0.0f || dt > 0.5f) dt = 0.0f;       /* salto de tempo (pausa longa, reinicio): ignora */
     for (i = 0; i < POPUPS; i++)
         if (popups[i].value) {
             popups[i].age += dt;
@@ -467,6 +522,8 @@ static void update_popups(void)
 
 #define HUD_M (10.0f * unit)           /* margem do HUD: dentro dos cantos do visor */
 
+/* Os quatro cantos do HUD (heads-up display, a interface sobre o jogo): cada funcao desenha um canto
+ * a partir da margem HUD_M. Aqui: bolinha "REC" piscando, relogio da fase, nome da fase e "DIFICIL". */
 static void hud_top_left(void)
 {
     char buf[64];
@@ -486,6 +543,8 @@ static void hud_top_left(void)
     }
 }
 
+/* Placar em relevo com os "+N" subindo a esquerda (o deslocamento 'rise' cresce com a idade k e o
+ * alfa cai com k*k), e a contagem de inimigos vivos/total com a caveira. */
 static void hud_top_right(void)
 {
     char buf[32];
@@ -516,6 +575,8 @@ static void hud_top_right(void)
     text_right(rx, y + 20.0f * unit, "INIMIGOS", unit, C_GRAY, 1.0f);
 }
 
+/* Placa da arma atual: icone, nome e, se for arma de fogo, municao em numero e em "balinhas" (no
+ * maximo 12). Com 3 ou menos o numero pisca; a 0 aparece "VAZIA". */
 static void hud_bottom_left(void)
 {
     const Entity *pl = &g.player;
@@ -543,12 +604,13 @@ static void hud_bottom_left(void)
     }
 }
 
+/* Placa da esquiva: barra que enche conforme a recarga e a tecla configurada (key_name). */
 static void hud_bottom_right(void)
 {
     const Entity *pl = &g.player;
     char key[16];
     float w = 78.0f * unit, h = 26.0f * unit, x = screenW - HUD_M - w, y = screenH - HUD_M - h;
-    float ready = pl->dodgeCooldown > 0.0f ? 1.0f - pl->dodgeCooldown / DODGE_COOLDOWN : 1.0f;
+    float ready = pl->dodgeCooldown > 0.0f ? 1.0f - pl->dodgeCooldown / DODGE_COOLDOWN : 1.0f;   /* 0..1 */
     int isReady = pl->dodgeCooldown <= 0.0f;
     float barX = x + 24.0f * unit, barW = w - 30.0f * unit;
     const float *c = isReady ? cLime : cRed;
@@ -569,11 +631,13 @@ static void hud_bottom_right(void)
     }
 }
 
-/* Mira no lugar do cursor: um losango de quatro cantos com ponto no meio (so no jogo; o main.c esconde o cursor). */
+/* Mira no lugar do cursor: quatro cantos (L) ao redor do mouse, com ponto no meio (so no jogo; o
+ * main.c esconde o cursor). Centro (x, y) em pixels de janela; r = meia largura da mira, t =
+ * espessura, l = comprimento de cada braco. Cada L sao dois retangulos finos. */
 static void crosshair(void)
 {
     float x = (float)g.input.mouseX, y = (float)g.input.mouseY, r = 8.0f * unit, t = (float)unit, l = 4.0f * unit;
-    /* sombra */
+    /* sombra: a mesma mira em preto, deslocada t pixels para baixo e a direita */
     rect(x - r + t, y - r + t, l, t, 0, 0, 0, 0.8f);       rect(x - r + t, y - r + t, t, l, 0, 0, 0, 0.8f);
     rect(x + r - l + t, y - r + t, l, t, 0, 0, 0, 0.8f);   rect(x + r - t + t, y - r + t, t, l, 0, 0, 0, 0.8f);
     rect(x - r + t, y + r - t + t, l, t, 0, 0, 0, 0.8f);   rect(x - r + t, y + r - l + t, t, l, 0, 0, 0, 0.8f);
@@ -588,7 +652,9 @@ static void crosshair(void)
 
 /* ---------- telas de fim ---------- */
 
-/* Faixa de aviso no meio da tela: borda listrada em cima e embaixo, titulo grande em osso com aberracao de cor. */
+/* Faixa de aviso no meio da tela: borda listrada em cima e embaixo, titulo grande em osso com aberracao de cor.
+ * Escurece a tela inteira, centraliza a faixa na vertical e rola o zebrado em sentidos opostos. A cor
+ * (r, g_, b) pinta a faixa e as listras; o glitch (rasgo do titulo) liga por 0,18 s a cada 2 s. */
 static void banner(const char *title, const char *line2, const char *hint, float r, float g_, float b)
 {
     int ds = fit_dscale(title, 5 * unit, screenW * 0.82f);
@@ -609,6 +675,7 @@ static void banner(const char *title, const char *line2, const char *hint, float
     text_center(cx, y + bandH + hz + 8.0f * unit, hint, 2 * unit, C_CREAM, hint_alpha);
 }
 
+/* Telas de fim de jogo: morte, fase concluida e vitoria (cada uma e um banner de cor propria). */
 static void state_screens(void)
 {
     char buf[64];
@@ -626,6 +693,9 @@ static void state_screens(void)
 static void pause_panel(void);
 static void options_panel(void);
 
+/* Interface por cima do jogo, chamada uma vez por quadro depois da cena 3D. Empilha, de baixo para
+ * cima: efeitos de tela (vinheta, scanlines), cantos do visor, HUD, mira, telas de fim, pausa e
+ * opcoes (menus de sobreposicao). A ordem importa: sem z-buffer, o que vem depois cobre o anterior. */
 void ui_hud(void)
 {
     if (!atlasOk) return;
@@ -650,7 +720,8 @@ void ui_hud(void)
 
 /* ---------- fundo dos menus ---------- */
 
-/* Degrade roxo, faixas largas inclinadas e tinta escorrendo (os efeitos de tela vem do menu_post). */
+/* Degrade roxo, faixas largas inclinadas e tinta escorrendo (os efeitos de tela vem do menu_post).
+ * As faixas tem largura bw e se repetem a cada 3 * bw; 'drift' as desloca devagar com o tempo. */
 static void menu_background(void)
 {
     float t = g.time, bw = screenW * 0.20f, x, drift = fmodf(t * 6.0f * unit, bw * 3.0f);
@@ -664,6 +735,7 @@ static void menu_background(void)
     drips(0.55f, 0.88f);
 }
 
+/* Efeitos por cima do menu (depois de tudo): vinheta, linhas de varredura e faixa de rastreio. */
 static void menu_post(void)
 {
     vignette(0.65f);
@@ -684,6 +756,8 @@ static void tape_corner(void)
 
 /* ---------- menu inicial ---------- */
 
+/* Menu inicial (tela de titulo): titulo, uma barra inclinada por fase (a escolhida, g.menuSel,
+ * balanca e fica vermelha), cartao do capitulo a direita e as teclas no rodape. */
 void ui_menu(void)
 {
     char buf[96];
@@ -705,6 +779,7 @@ void ui_menu(void)
     for (i = 0; i < n; i++) {
         int sel = (i == g.menuSel);
         float ry = y + i * (rowH + 4.0f * unit);
+        /* a selecionada anda 8 unidades para a direita e oscila com um seno (balanco) */
         float shift = sel ? 8.0f * unit + 1.5f * unit * sinf(t * 7.0f) * (cfg.reduceFlash ? 0.0f : 1.0f) : 0.0f;
         float rx = x0 + shift;
         if (sel) {
@@ -745,11 +820,13 @@ void ui_menu(void)
     end_ui();
 }
 
+/* 1 se o spritesheet carregou (o main.c so esconde o cursor do sistema, trocando-o pela mira, se sim). */
 int ui_ready(void) { return atlasOk; }
 
 /* ---------- pausa e opcoes ---------- */
 
-/* Linha de menu: rotulo a esquerda e valor a direita ('waiting' = esperando uma tecla: pisca). */
+/* Linha de menu (pausa e opcoes): barra inclinada com rotulo a esquerda e valor a direita
+ * ('waiting' = esperando uma tecla: pisca). 'sc' = escala do texto; lean = inclinacao da barra. */
 static void menu_row(float x, float y, float w, float h, int sel, int sc,
                      const char *label, const char *value, int waiting)
 {
@@ -780,6 +857,8 @@ static void pause_icon(float x, float y, float h)
     rect(x + h * 0.55f, y, h * 0.32f, h, C_CREAM, 1.0f);
 }
 
+/* Menu de pausa: escurece o jogo congelado e lista as 4 opcoes (g.pauseSel e a marcada), centrado.
+ * 'total' e a altura do conjunto, usada para centralizar na vertical. */
 static void pause_panel(void)
 {
     static const char *const ITEMS[] = { "CONTINUAR", "OPCOES", "REINICIAR FASE", "MENU PRINCIPAL" };
@@ -802,6 +881,9 @@ static void pause_panel(void)
     if (!cfg.reduceFlash) scanlines(0.07f);
 }
 
+/* Menu de opcoes: uma linha por ajuste (teclas, modo de cor, anel, efeitos, tamanho...). O texto
+ * de cada linha vem de options_row_text (settings.c). As escalas sc e ds encolhem ate o painel
+ * caber na janela, em largura e em altura; 'msg' (erro de tecla) substitui a linha de ajuda. */
 static void options_panel(void)
 {
     static const char *const SAMPLE = "MOVER PARA ESQUERDA    APERTE UMA TECLA";
@@ -832,6 +914,7 @@ static void options_panel(void)
     else     text_center(screenW / 2.0f, y, help, fit_scale(help, unit), C_GRAY, 1.0f);
 }
 
+/* Opcoes abertas a partir do menu inicial (sem jogo ao fundo, por isso desenha o fundo do menu). */
 void ui_options(void)
 {
     if (!atlasOk) return;

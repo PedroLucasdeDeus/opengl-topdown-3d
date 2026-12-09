@@ -1,11 +1,15 @@
 /* texture.c - leitor de imagens TGA sem compressao (24 ou 32 bits), sem OpenGL.
  * Devolve pixels RGBA com a primeira linha embaixo (ordem do glTexImage2D), num buffer
- * estatico que vale ate a proxima chamada. */
+ * estatico que vale ate a proxima chamada. A textura em si e criada no render.c. */
 #include <stdio.h>
 #include "game.h"
 
+/* Buffer unico, reaproveitado a cada imagem lida (por isso o limite TEX_MAX_SIDE). */
 static unsigned char pixels[TEX_MAX_SIDE * TEX_MAX_SIDE * 4];
 
+/* Le o arquivo. Cabecalho do TGA (h): h[0] = tamanho do campo de identificacao, h[1] = tem paleta,
+ * h[2] = tipo da imagem (2 = cor verdadeira), h[12..15] = largura e altura, h[16] = bits por pixel,
+ * h[17] = descritor (bit 5 = linhas de cima para baixo). w, ht = largura e altura; bytes = por pixel. */
 int tga_load(const char *path, TexImage *out)
 {
     unsigned char h[18];

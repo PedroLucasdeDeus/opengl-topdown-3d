@@ -7,7 +7,8 @@
 #include <stddef.h>
 #include "game.h"
 
-/* O indice 0 (o padrao) tem que ser o piso liso '.'. */
+/* Tabela de pisos. O indice 0 (o padrao) tem que ser o piso liso '.'. A textura e multiplicada pelas
+ * cores A e B (xadrez de duas cores) no render.c, entao as texturas sao claras de proposito. */
 static const FloorInfo FLOORS[] = {
     /* glyph  nome        corA                      corB                      textura */
     { '.', "liso",     { 0.19f, 0.17f, 0.26f }, { 0.16f, 0.14f, 0.22f }, "assets/textures/liso.tga" },
@@ -19,6 +20,8 @@ static const FloorInfo FLOORS[] = {
 };
 #define FLOOR_TOTAL ((int)(sizeof FLOORS / sizeof FLOORS[0]))
 
+/* Tabela de moveis. Alto = 1 e movel alto (bloqueia movimento, tiro e visao); 0 e movel baixo (tiro e visao
+ * passam por cima). Altura e tam so valem sem modelo (caixa de cor); span = celulas de largura do modelo. */
 static const PropInfo PROPS[] = {
     /* glyph nome         alto  altura tam    cor                         modelo */
     { 'm', "mesa",         0,   0.75f, 0.90f, { 0.55f, 0.38f, 0.20f }, "assets/models/mesa.obj", 2 },
@@ -37,9 +40,11 @@ static const PropInfo PROPS[] = {
 };
 #define PROP_TOTAL ((int)(sizeof PROPS / sizeof PROPS[0]))
 
+/* Consultas as tabelas. O indice de cada celula (floorKind, propKind) e a posicao na tabela. */
 int floor_count(void) { return FLOOR_TOTAL; }
 int prop_count(void)  { return PROP_TOTAL; }
 
+/* Dados do tipo 'kind'; indice invalido devolve o primeiro (liso / mesa), para nunca dar NULL. */
 const FloorInfo *floor_info(int kind)
 {
     return &FLOORS[(kind >= 0 && kind < FLOOR_TOTAL) ? kind : 0];
@@ -50,6 +55,7 @@ const PropInfo *prop_info(int kind)
     return &PROPS[(kind >= 0 && kind < PROP_TOTAL) ? kind : 0];
 }
 
+/* Busca linear pelo caractere do arquivo da fase; -1 = esse caractere nao e piso (ou movel, abaixo). */
 int floor_from_glyph(char c)
 {
     int i;

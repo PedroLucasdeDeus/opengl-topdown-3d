@@ -5,11 +5,14 @@
 #include <math.h>
 #include "game.h"
 
-#define PLAYER_SPEED   4.5f
+#define PLAYER_SPEED   4.5f   /* celulas por segundo */
 
-/* Botoes de "um toque": age so no quadro em que o botao desce, nao enquanto segura. */
+/* Botoes de "um toque": age so no quadro em que o botao desce, nao enquanto segura.
+ * Guardam o estado do quadro anterior (borda de subida = apertado agora e nao antes). */
 static int prevRight = 0, prevSpace = 0, prevDodge = 0;
 
+/* Arma do chao ao alcance de pegada (PICKUP_RADIUS) do jogador, ou NULL. O ponto da arma
+ * entra como circulo de raio 0. */
 static Pickup *pickup_under_player(void)
 {
     int i;
@@ -56,7 +59,9 @@ static void try_execute(void)
     }
 }
 
-/* Comeca a esquiva: direcao do WASD (parado: a da mira). So fora de outra acao e sem recarga. */
+/* Comeca a esquiva: direcao do WASD (parado: a da mira). So sem recarga; durante outra acao
+ * ou atordoado o player_update nem chega aqui. O eixo y do plano e o Z do OpenGL, entao
+ * "cima" na tela (ACT_UP) e y negativo. */
 static void try_dodge(void)
 {
     Entity *pl = &g.player;
@@ -70,23 +75,26 @@ static void try_dodge(void)
     if (action_down(ACT_RIGHT)) d.x += 1;
     len = sqrtf(d.x * d.x + d.y * d.y);
     if (len == 0) { d.x = cosf(pl->angle); d.y = sinf(pl->angle); len = 1.0f; }
-    pl->dodgeDir.x = d.x / len;
+    pl->dodgeDir.x = d.x / len;           /* normaliza: diagonal nao pode ser mais rapida */
     pl->dodgeDir.y = d.y / len;
     pl->legsAngle = atan2f(pl->dodgeDir.y, pl->dodgeDir.x);
     pl->action = ACTION_DODGE;
     pl->actionDuration = pl->actionTimer = DODGE_TIME;
-    pl->dodgeCooldown = DODGE_COOLDOWN;
+    pl->dodgeCooldown = DODGE_COOLDOWN;   /* conta desde o inicio; os i-frames sao tratados no weapon.c */
     audio_play(SND_DODGE);
 }
 
-/* Avanca a acao em andamento. Retorna 1 enquanto o jogador estiver travado. */
+/* Avanca a acao em andamento (esquiva ou execucao). Retorna 1 enquanto o jogador estiver travado.
+ * Na esquiva, a invulnerabilidade (i-frames) nao e decidida aqui: o weapon.c compara
+ * actionDuration - actionTimer com DODGE_IFRAMES em is_hittable. */
 static int update_action(float dt)
 {
     Entity *pl = &g.player;
     if (pl->action == ACTION_NONE) return 0;
 
     if (pl->action == ACTION_DODGE) {
-        /* desliza em linha reta, parando nas paredes; a mira continua seguindo o mouse */
+        /* desliza em linha reta (posicao += direcao * velocidade * dt), parando nas paredes pela
+         * colisao circulo x grade; a mira continua seguindo o mouse */
         pl->pos.x += pl->dodgeDir.x * DODGE_SPEED * dt;
         pl->pos.y += pl->dodgeDir.y * DODGE_SPEED * dt;
         pl->walkPhase += DODGE_SPEED * dt;
@@ -108,6 +116,8 @@ static int update_action(float dt)
     return pl->action != ACTION_NONE;
 }
 
+/* Movimento WASD: soma as teclas num vetor e normaliza (len), para a diagonal nao ser mais
+ * rapida que andar reto. As pernas viram para onde anda; a mira (angle) e separada. */
 static void move(float dt)
 {
     Entity *pl = &g.player;
@@ -125,9 +135,10 @@ static void move(float dt)
         pl->legsAngle = atan2f(d.y, d.x);
         pl->walkPhase += PLAYER_SPEED * dt;
     }
-    resolve_circle_level(&pl->pos, pl->radius, &g.level);
+    resolve_circle_level(&pl->pos, pl->radius, &g.level);   /* colisao circulo x grade: desliza na parede */
 }
 
+/* Um quadro do jogador: contagens de tempo, acoes que travam e depois movimento, mira e botoes. */
 void player_update(float dt)
 {
     Entity *pl = &g.player;
@@ -146,6 +157,7 @@ void player_update(float dt)
     if (update_action(dt)) return;           /* travado: nao anda, nao mira, nao ataca */
 
     move(dt);
+    /* mira: angulo do jogador ate o mouse projetado no chao (mouseWorld) */
     pl->angle = atan2f(g.input.mouseWorld.y - pl->pos.y, g.input.mouseWorld.x - pl->pos.x);
 
     if (g.input.mouseLeft) weapon_attack(pl, g.input.mouseWorld, 1);

@@ -1,24 +1,28 @@
 /* level.c - leitura da fase a partir de um arquivo texto.
  *
- * Formato: o mapa, uma linha "---" e as rotas de patrulha ("rota X Y -> X2 Y2", contadas de 0).
- * Caracteres: # parede, + porta, % janela, @ jogador, espaco = vazio, 1-5 arma no chao, T P S R F
- * inimigo armado, pisos (. : , ~ ; =) e moveis (letras minusculas, tabelas do scenery.c).
+ * Formato da fase: o mapa (uma linha de texto por fileira de celulas), uma linha "---" e as rotas de
+ * patrulha ("rota X Y -> X2 Y2", contadas de 0). O level_load e o parser (leitor) desse arquivo e faz
+ * a validacao: qualquer erro de formato aborta a leitura. Caracteres: # parede, + porta, % janela,
+ * @ jogador, espaco = vazio, 1-5 arma no chao, T P S R F inimigo armado, pisos (. : , ~ ; =) e
+ * moveis (letras minusculas, tabelas do scenery.c).
  * Erro no arquivo faz level_load devolver 0 e dizer a linha no stderr.
  */
 #include <stdio.h>
 #include <string.h>
 #include "game.h"
 
-#define LINE_MAX_LEN 256
-#define FLOOR_UNSET  255     /* celula sem piso proprio: herda o da vizinha */
+#define LINE_MAX_LEN 256     /* tamanho do buffer de uma linha do arquivo (linhas maiores sao cortadas) */
+#define FLOOR_UNSET  255     /* celula sem piso proprio: herda o da vizinha (ver fill_floors) */
 
+/* Centro da celula (tx, ty) no plano do chao: cada celula mede 1 x 1, entao o centro e +0,5. */
 Vec2 tile_center(int tx, int ty)
 {
     Vec2 p = { tx + 0.5f, ty + 0.5f };
     return p;
 }
 
-/* Bloqueia o movimento: parede, janela, porta fechada, movel e fora do mapa. */
+/* Colisao com a grade: bloqueia o movimento em parede, janela, vazio, movel, porta fechada
+ * (aberta a partir de open = 0,5, vira passagem) e fora do mapa. */
 int level_is_solid(const Level *lv, int tx, int ty)
 {
     int i;
@@ -47,6 +51,7 @@ int level_blocks_sight(const Level *lv, int tx, int ty)
     return 1;
 }
 
+/* Municao inicial de cada arma (0 = arma sem municao, como taco e faca). */
 static int weapon_ammo(WeaponType w)
 {
     if (w == WEAPON_PISTOL)  return PISTOL_AMMO;
@@ -68,6 +73,8 @@ static int enemy_weapon(char c, WeaponType *w)
     }
 }
 
+/* Cria um inimigo vivo na posicao dada, em patrulha e de guarda (goal = start, ate uma "rota"
+ * mudar o destino). Raios de visao e audicao em celulas. 0 = passou de MAX_ENEMIES. */
 static int spawn_enemy(Vec2 pos, WeaponType w)
 {
     Entity *e;
@@ -88,6 +95,7 @@ static int spawn_enemy(Vec2 pos, WeaponType w)
     return 1;
 }
 
+/* Arma caida no chao, com a municao cheia, que o jogador (ou um inimigo desarmado) pode pegar. */
 static void spawn_pickup(Vec2 pos, WeaponType w)
 {
     Pickup *p;
@@ -99,6 +107,7 @@ static void spawn_pickup(Vec2 pos, WeaponType w)
     p->alive = 1;
 }
 
+/* Busca linear: a porta que ocupa a celula (tx, ty), ou NULL se ali nao ha porta. */
 static Door *door_at(Level *lv, int tx, int ty)
 {
     int i;
@@ -108,8 +117,10 @@ static Door *door_at(Level *lv, int tx, int ty)
 }
 
 /* Define a orientacao de cada porta (horizontal = parede dos lados esquerdo e direito) e
- * espelha a segunda de duas portas seguidas, para as folhas abrirem em sentidos opostos,
- * como um saloon. As portas estao em ordem de leitura, entao a anterior ja foi decidida. */
+ * espelha a segunda de duas portas seguidas (porta dupla), para as folhas abrirem em sentidos
+ * opostos, como um saloon. O "prev" e a porta vizinha anterior na direcao da parede; se ela
+ * ainda nao esta espelhada, esta fica espelhada (par = normal + espelhada; a terceira volta a
+ * ser normal). As portas estao em ordem de leitura, entao a anterior ja foi decidida. */
 static void orient_doors(Level *lv)
 {
     int i;
@@ -125,14 +136,15 @@ static void orient_doors(Level *lv)
     }
 }
 
-/* Celulas sem piso proprio (@, porta, arma, inimigo, movel) herdam o da vizinha andavel:
- * esquerda, cima, direita, baixo. Repete porque a vizinha tambem pode estar sem piso
- * (dois moveis lado a lado). O que sobrar vira piso liso. */
+/* Heranca do piso: celulas sem piso proprio (@, porta, arma, inimigo, movel) herdam o da vizinha
+ * andavel: esquerda, cima, direita, baixo (nessa ordem). Repete porque a vizinha tambem pode
+ * estar sem piso (dois moveis lado a lado); cada passada espalha o piso mais uma celula, e
+ * 64 passadas sao mais que suficientes. O que sobrar (nenhuma vizinha com piso) vira piso 0. */
 static void fill_floors(Level *lv)
 {
-    static const int DX[4] = { -1, 0, 1, 0 };
+    static const int DX[4] = { -1, 0, 1, 0 };   /* deslocamentos das 4 vizinhas, par a par com DY */
     static const int DY[4] = { 0, -1, 0, 1 };
-    int pass, x, y, k, changed = 1;
+    int pass, x, y, k, changed = 1;              /* changed: alguma celula ganhou piso nesta passada */
 
     for (pass = 0; pass < 64 && changed; pass++) {
         changed = 0;
@@ -157,7 +169,8 @@ static void fill_floors(Level *lv)
             if (lv->floorKind[y][x] == FLOOR_UNSET) lv->floorKind[y][x] = 0;
 }
 
-/* "rota X Y -> X2 Y2": o inimigo que comeca na celula X Y passa a patrulhar ate X2 Y2. */
+/* "rota X Y -> X2 Y2": o inimigo que comeca na celula X Y passa a patrulhar ate X2 Y2.
+ * Valida a linha (sscanf precisa casar 4 numeros) e a existencia do inimigo; 0 = erro. */
 static int apply_route(const char *line, int lineNo, const char *path)
 {
     int x, y, x2, y2, i;
@@ -176,10 +189,15 @@ static int apply_route(const char *line, int lineNo, const char *path)
     return 0;
 }
 
+/* Le o arquivo da fase: o mapa linha a linha (row = fileira, x = coluna) e depois as rotas.
+ * Devolve 1 se deu certo; 0 em erro (arquivo ausente, caractere desconhecido, mapa grande
+ * demais, inimigos demais, rota sem inimigo, fase sem '@'), sempre com a linha no stderr. */
 int level_load(Level *lv, const char *path)
 {
     FILE *f = fopen(path, "r");
     char line[LINE_MAX_LEN];
+    /* inMap: 1 enquanto le o mapa, 0 depois do "---"; lineNo conta linhas do arquivo (para as
+     * mensagens de erro) e row so as do mapa */
     int hasPlayer = 0, inMap = 1, row = 0, lineNo = 0, x;
 
     if (!f) { fprintf(stderr, "level_load: nao abriu %s\n", path); return 0; }
@@ -190,7 +208,7 @@ int level_load(Level *lv, const char *path)
 
     while (fgets(line, sizeof line, f)) {
         lineNo++;
-        line[strcspn(line, "\r\n")] = '\0';
+        line[strcspn(line, "\r\n")] = '\0';     /* tira o fim de linha (funciona com LF e CRLF) */
 
         if (inMap && strcmp(line, "---") == 0) { inMap = 0; continue; }
 
@@ -214,8 +232,9 @@ int level_load(Level *lv, const char *path)
             char c = line[x];
             Vec2 p = tile_center(x, row);
             WeaponType w;
-            int k;
+            int k;                  /* indice na tabela de pisos ou de moveis (scenery.c) */
 
+            /* ponto de partida: chao comum, piso a herdar; cada caractere abaixo ajusta isso */
             lv->tiles[row][x] = TILE_FLOOR;
             lv->floorKind[row][x] = FLOOR_UNSET;
 
@@ -237,7 +256,7 @@ int level_load(Level *lv, const char *path)
             } else if (c == '@') {
                 lv->playerSpawn = p;
                 hasPlayer = 1;
-            } else if (c >= '1' && c <= '5') {
+            } else if (c >= '1' && c <= '5') {      /* '1'..'5' seguem a ordem do enum WeaponType */
                 spawn_pickup(p, (WeaponType)(WEAPON_BAT + (c - '1')));
             } else if (enemy_weapon(c, &w)) {
                 if (!spawn_enemy(p, w)) {
@@ -257,12 +276,13 @@ int level_load(Level *lv, const char *path)
                 return 0;
             }
         }
-        if (x > lv->w) lv->w = x;
+        if (x > lv->w) lv->w = x;       /* largura do mapa = a maior linha lida */
         row++;
     }
     fclose(f);
     lv->h = row;
 
+    /* so depois de ler tudo: precisam ver as vizinhas ja carregadas */
     fill_floors(lv);
     orient_doors(lv);
     if (!hasPlayer || lv->h == 0) {
