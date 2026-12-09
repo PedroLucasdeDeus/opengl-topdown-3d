@@ -269,9 +269,15 @@ void weapon_throw(Entity *who, Vec2 target, int fromPlayer)
     dir = aim_dir(who->pos, target, who->angle);
     who->angle = atan2f(dir.y, dir.x);
 
-    /* mesma reta do tiro; o mouse so da a direcao. Cai um pouco antes da parede. */
-    wall = raycast_level(&g.level, who->pos, dir, RAY_MAX_DIST);
+    /* mesma reta do tiro; o mouse so da a direcao. Cai um pouco antes da parede. Passa pela
+     * janela, mas nao pode cair dentro dela (ninguem a alcancaria): recua ate sair. */
+    wall = raycast_throw(&g.level, who->pos, dir, RAY_MAX_DIST);
     len = dist(who->pos, wall) - THROW_MARGIN;
+    while (len > 0) {
+        int tx = (int)floorf(who->pos.x + dir.x * len), ty = (int)floorf(who->pos.y + dir.y * len);
+        if (g.level.tiles[ty][tx] != TILE_WINDOW) break;
+        len -= 0.1f;
+    }
     if (len < 0) len = 0;
 
     b = new_bullet(fromPlayer, SHOT_THROWN, WEAPONS[who->weapon].thrownKills ? EFFECT_KILL : EFFECT_STUN,

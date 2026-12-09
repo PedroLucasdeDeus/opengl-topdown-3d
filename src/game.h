@@ -67,7 +67,9 @@ typedef struct { float x, y; } Vec2;
 
 /* ---------- Fase ---------- */
 /* PROP = movel; VOID = fora do mapa (espaco no arquivo): bloqueia tudo e nao e desenhado */
-typedef enum { TILE_FLOOR, TILE_WALL, TILE_DOOR, TILE_PROP, TILE_VOID } TileType;
+/* TILE_WINDOW: janela (%). Barra o movimento como parede, mas tiro, visao e arma arremessada
+ * passam (como por cima de um movel baixo); desenhada como parede baixa + vidro. */
+typedef enum { TILE_FLOOR, TILE_WALL, TILE_DOOR, TILE_PROP, TILE_VOID, TILE_WINDOW } TileType;
 
 /* ---------- Cenario: pisos e moveis (tabelas no scenery.c) ----------
  * O piso de cada celula e o movel que esta nela vem do arquivo da fase (um caractere cada).
@@ -386,6 +388,7 @@ int  line_of_sight(const Level *lv, Vec2 a, Vec2 b);             /* 1 = nada bar
 int  line_clear(const Level *lv, Vec2 a, Vec2 b);                /* 1 = nada barra o MOVIMENTO (movel barra) */
 Vec2 raycast_level(const Level *lv, Vec2 a, Vec2 dir, float maxDist); /* ponto onde a reta bate em algo solido (movimento) */
 Vec2 raycast_shot(const Level *lv, Vec2 a, Vec2 dir, float maxDist);  /* idem para tiros: passa por cima de movel baixo */
+Vec2 raycast_throw(const Level *lv, Vec2 a, Vec2 dir, float maxDist); /* idem para a arma arremessada: passa pela janela */
 int  rect_vs_circle(Vec2 center, float angle, float halfLen, float halfWid, Vec2 p, float r);
 
 #endif
