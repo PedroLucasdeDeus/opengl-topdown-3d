@@ -137,7 +137,7 @@ int is_hittable(const Entity *e)
 
 void drop_weapon(Entity *e)
 {
-    if (e->weapon == WEAPON_NONE) return;
+    if (e->weapon == WEAPON_NONE || e->boss) return;   /* o atirador fixo nunca larga a arma */
     drop_pickup(e->pos, e->weapon, e->ammo);   /* arma de fogo cai com a municao que sobrou */
     e->weapon = WEAPON_NONE;
     e->ammo = 0;
@@ -235,14 +235,19 @@ void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
         /* um tiro gasta 1 de municao e solta 'pellets' balas, cada uma com a sua reta */
         const WeaponInfo *wi = &WEAPONS[who->weapon];
         float base = who->angle;
+        float aimErr = who->boss ? BOSS_AIM_SPREAD : (!fromPlayer && g.hardMode ? HARD_AIM_SPREAD : 0.0f);
+        float fan = who->boss ? BOSS_SHOTGUN_MULT : 1.0f;    /* leque da escopeta do atirador fixo */
         int k;
-        if (who->ammo <= 0) return;
-        who->ammo--;
+        if (!who->boss) {                                    /* o atirador fixo tem municao infinita */
+            if (who->ammo <= 0) return;
+            who->ammo--;
+        }
+        if (aimErr > 0) base += rand_signed() * aimErr * DEG2RAD;   /* erro de mira (o tiro todo) */
         audio_play(wi->sound);                   /* um som por tiro, nao por bala */
         for (k = 0; k < wi->pellets; k++) {
             float a = base;
             Vec2 d;
-            if (wi->pattern)          a += wi->pattern[k] * DEG2RAD;
+            if (wi->pattern)          a += wi->pattern[k] * fan * DEG2RAD;
             if (wi->randomSpread > 0) a += rand_signed() * wi->randomSpread * DEG2RAD;
             d.x = cosf(a);
             d.y = sinf(a);
@@ -254,7 +259,7 @@ void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
             b->vel.x = d.x * BULLET_SPEED;
             b->vel.y = d.y * BULLET_SPEED;
         }
-        make_noise(who->pos);   /* tiro faz barulho: alerta quem ouve */
+        if (!who->boss) make_noise(who->pos);   /* tiro faz barulho: alerta quem ouve (o do atirador fixo nao) */
     }
     who->cooldown = WEAPONS[who->weapon].cooldown;
 }
@@ -336,9 +341,22 @@ static void finish(Bullet *b)
 /* Testa acerto; se acertou, aplica o efeito e encerra o golpe. */
 static int try_hit(Bullet *b)
 {
-    Entity *hit = find_target(b);
+    Entity *hit;
+    if (b->kind == SHOT_MELEE) {
+        /* corpo a corpo acerta TODOS que a hitbox tocar, enquanto ela durar. Cada alvo leva
+         * um golpe so: depois de acertado ele morre ou cai, e deixa de ser alvo (is_hittable).
+         * O limite do laco so protege contra um alvo que continuasse atingivel. */
+        int n = 0;
+        while (n++ <= MAX_ENEMIES && (hit = find_target(b)) != NULL) {
+            audio_play(b->effect == EFFECT_STUN ? SND_PUNCH : SND_BAT_HIT);
+            if (b->effect == EFFECT_KILL) entity_kill(hit);
+            else                          entity_stun(hit);
+        }
+        return 0;                                    /* o golpe segue ate o fim do tempo */
+    }
+    hit = find_target(b);
     if (!hit) return 0;
-    if (b->kind == SHOT_MELEE) audio_play(b->effect == EFFECT_STUN ? SND_PUNCH : SND_BAT_HIT);
+    if (hit->boss) { finish(b); return 1; }         /* bala e arremesso nao ferem o atirador fixo */
     if (b->effect == EFFECT_KILL) entity_kill(hit);
     else                          entity_stun(hit);
     if (b->kind == SHOT_THROWN && b->effect == EFFECT_KILL) b->alive = 0;   /* faca: some ao acertar */
@@ -364,7 +382,7 @@ void bullets_update(float dt)
                 b->origin = o->pos;
                 b->pos = b->end = melee_center(o, dir, b->halfLen);
             }
-            if (try_hit(b)) continue;
+            try_hit(b);
             b->timer -= dt;
             if (b->timer <= 0) finish(b);
             continue;

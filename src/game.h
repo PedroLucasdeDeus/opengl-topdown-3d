@@ -100,6 +100,8 @@ typedef struct {
     float open;          /* 0 = fechada, 1 = aberta; a partir de 0.5 vira passagem */
     int   horizontal;    /* 1 = paredes a esquerda e a direita (atravessa-se em y) */
     int   side;          /* +1/-1: lado para onde a folha gira (oposto a quem empurrou) */
+    int   mirror;        /* 1 = segunda folha de um par de portas seguidas: dobradica na
+                            outra ponta, abre girando ao contrario da primeira */
     float closeTimer;    /* > 0: aberta ou abrindo; conta so com a passagem livre */
     int   byPlayer;      /* 1 = empurrada pelo jogador (so ai atordoa) */
 } Door;
@@ -163,7 +165,17 @@ typedef struct {
     int        pathLen, pathIndex;
     float      repathTimer;    /* intervalo para recalcular a BFS */
     int        targetPickup;   /* AI_UNARMED: indice da arma no chao que esta indo pegar (-1 = nenhuma) */
+
+    /* atirador fixo da EL INFIERNO ('B' no mapa): nao anda, municao infinita, so morre no
+     * corpo a corpo; alterna escopeta x2, pistola x4 e rajadas de rifle x3 (enemy_ai.c) */
+    int        boss;
+    int        bossStep;       /* posicao na sequencia de armas (BOSS_SEQ) */
+    int        bossPhase;      /* BOSS_IDLE / BOSS_AIMING (linha de aviso) / BOSS_FIRING (rajada) */
+    float      bossTimer;      /* pausa, aviso ou rajada: tempo restante */
+    float      bossAim;        /* direcao travada no comeco do aviso (o tiro sai por ela) */
 } Entity;
+
+enum { BOSS_IDLE, BOSS_AIMING, BOSS_FIRING };
 
 /* Todo golpe e um "Bullet": a bala da arma de fogo, a hitbox do corpo a corpo e a
  * arma arremessada. Os tres acertam so o lado oposto e somem no primeiro acerto. */
@@ -215,13 +227,35 @@ typedef enum {
     SND_COUNT = SND_THROW + 1
 } SoundId;
 
+/* ---------- Modo dificil (H no menu liga/desliga; g.hardMode) ---------- */
+#define HARD_REACT_MULT   0.8f    /* tempo de reacao dos inimigos (metade) */
+#define HARD_RANGE_MULT   1.5f    /* alcance da visao e distancia de tiro dos inimigos */
+#define HARD_AIM_SPREAD   4.0f    /* erro de mira dos inimigos, em graus (+-) */
+                                  /* + o jogador pega a arma com metade da municao (player.c) */
+
+/* ---------- Atirador fixo da EL INFIERNO ('B') ---------- */
+#define BOSS_CLOSE        2.5f    /* jogador mais perto que isso: ele para de atacar */
+#define BOSS_WARN_TIME    0.5f    /* a linha de aviso aparece por esse tempo antes de cada tiro */
+#define BOSS_BURST_TIME   0.3f    /* rajada do rifle */
+#define BOSS_AIM_SPREAD   3.0f    /* erro de mira, em graus (+-) */
+#define BOSS_SHOTGUN_MULT 3.0f    /* o leque da escopeta dele e 3 vezes o normal */
+
 /* ---------- Jogo ---------- */
-typedef enum { STATE_MENU, STATE_PLAYING, STATE_DEAD, STATE_LEVEL_CLEAR, STATE_WIN } GameState;
+typedef enum { STATE_MENU, STATE_PLAYING, STATE_DEAD, STATE_LEVEL_CLEAR, STATE_WIN,
+               STATE_PAUSED, STATE_OPTIONS } GameState;
+
+/* Setas do teclado: o GLUT as entrega por outra funcao; viram codigos acima do ASCII. */
+#define KEY_UP    128
+#define KEY_DOWN  129
+#define KEY_LEFT  130
+#define KEY_RIGHT 131
 
 typedef struct {
     int  keys[256];            /* teclas pressionadas */
     Vec2 mouseWorld;           /* mouse projetado no chao */
     int  mouseLeft, mouseRight;
+    int  mouseX, mouseY;       /* mouse na janela, em pixels, origem em cima a esquerda (a mira do ui.c e a camera de olhar usam) */
+    int  look;                 /* Shift segurado (ou Q, em keys): a camera avanca para onde o mouse aponta */
 } Input;
 
 typedef struct {
@@ -238,15 +272,60 @@ typedef struct {
     float     comboTimer;
     int       levelStartScore; /* pontos ao comecar a fase: reiniciar (R) volta a este valor */
     int       menuSel;         /* fase destacada no menu (0 = primeira) */
+    int       pauseSel;        /* item destacado no menu de pausa */
+    int       optSel;          /* linha destacada no menu de opcoes */
+    int       optCapture;      /* 1 = o menu de opcoes espera a nova tecla da acao em optSel */
+    GameState optionsReturn;   /* para onde o menu de opcoes volta (menu inicial ou pausa) */
 
     int       modifier;        /* gancho da mecanica criativa (0 = nenhuma) */
     int       showShotLines;   /* desenha a reta de cada tiro (tecla T liga/desliga) */
+    int       hardMode;        /* modo dificil (H no menu); vale ate desligar */
 
     Input     input;
     float     time;
 } Game;
 
 extern Game g;
+
+/* ---------- settings.c: teclas, acessibilidade e arquivo de opcoes ---------- */
+typedef enum { ACT_UP, ACT_DOWN, ACT_LEFT, ACT_RIGHT, ACT_DODGE, ACT_EXECUTE, ACT_COUNT } Action;
+#define COLOR_MODES 5       /* normal, protanopia, deuteranopia, tritanopia, alto contraste */
+
+typedef struct {
+    unsigned char keys[ACT_COUNT];   /* tecla de cada acao */
+    int colorMode;                   /* indice da paleta */
+    int enemyRing;                   /* anel no chao sob os personagens */
+    int reduceFlash;                 /* 1 = sem efeitos que piscam */
+    int uiSize;                      /* 0 pequeno, 1 normal, 2 grande */
+} Settings;
+
+/* Cores que dependem do modo (jogador, inimigo, esquiva, tiros e as cores do HUD). */
+typedef struct {
+    float player[3], enemy[3], dodge[3], accent[3], light[3], bad[3], good[3], gold[3], enemyShot[3];
+} Palette;
+
+extern Settings cfg;
+extern const char *settings_path;       /* arquivo gravado a cada mudanca (NULL = nao grava) */
+int  action_down(Action a);             /* a tecla da acao esta apertada? */
+const Palette *palette(void);
+int  key_is_reserved(unsigned char key);
+void key_name(unsigned char key, char *out, int n);
+int  bind_key(Action a, unsigned char key);   /* 0 = tecla reservada; tecla em uso: as duas acoes trocam */
+void settings_defaults(void);
+int  settings_save(const char *path);
+int  settings_load(const char *path);
+int  options_rows(void);
+void options_row_text(int i, char *label, char *value, int n);
+const char *options_message(void);      /* aviso curto (ex.: tecla reservada) ou NULL */
+void options_open(GameState from);      /* abre o menu de opcoes; volta para 'from' ao sair */
+void options_key(unsigned char key);    /* teclas do menu de opcoes */
+
+/* ---------- ui.c: menu, HUD, mira e telas de fim (spritesheet assets/textures/ui.tga) ---------- */
+void ui_init(void);                     /* carrega o spritesheet (depois de criar a janela) */
+void ui_hud(void);                      /* HUD, mira e telas de fim, por cima da cena 3D */
+void ui_menu(void);                     /* menu de selecao de fase */
+void ui_options(void);                  /* menu de opcoes em tela cheia (vindo do menu inicial) */
+int  ui_ready(void);                    /* 1 se o spritesheet carregou (senao o cursor do sistema fica visivel) */
 
 /* ---------- audio.c (A): sons globais e musica ---------- */
 int  audio_init(void);                  /* 1 = ok; sem dispositivo de som o jogo segue mudo */
@@ -258,17 +337,19 @@ void audio_music(int on);               /* liga/pausa a musica; religada, contin
 void update(float dt);                  /* chama os updates abaixo conforme g.state */
 
 /* ---------- progress.c (B): lista de fases, menu e transicoes de estado ---------- */
-int  level_count(void);                 /* quantas fases existem (tabela LEVELS no progress.c) */
+int  level_count(void);                 /* quantas fases tem o menu (tabela LEVELS no progress.c) */
+int  level_secret(void);                /* indice da fase secreta (EL INFIERNO): Y no menu, so no modo dificil */
 const char *level_name(int index);
 void game_start_level(int index);       /* carrega a fase; a pontuacao volta a g.levelStartScore */
 void progress_update(void);             /* todos os inimigos mortos: fase concluida ou vitoria */
-void progress_key(unsigned char key);   /* teclas do menu e das telas de fim (nao do jogo em si) */
+void progress_key(unsigned char key);   /* teclas do menu, da pausa e das telas de fim (nao do jogo em si) */
+int  progress_escape(void);             /* Esc conforme o estado; 1 = sair do jogo (so no menu inicial) */
 int  enemies_alive(void);
 
 /* ---------- level.c (A) ---------- */
 int  level_load(Level *lv, const char *path);  /* 1 = ok; tambem cria inimigos e itens em g */
 int  level_is_solid(const Level *lv, int tx, int ty);       /* bloqueia o movimento (parede, porta fechada, movel) */
-int  level_blocks_sight(const Level *lv, int tx, int ty);   /* bloqueia tiro e visao (nao: movel baixo) */
+int  level_blocks_sight(const Level *lv, int tx, int ty);   /* bloqueia tiro e visao (nao: movel baixo, janela, vazio) */
 Vec2 tile_center(int tx, int ty);
 
 /* ---------- texture.c (A): leitor de TGA, sem OpenGL (a textura e criada no render.c) ---------- */

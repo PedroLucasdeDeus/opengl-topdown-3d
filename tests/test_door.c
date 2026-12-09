@@ -130,6 +130,32 @@ int main(void)
         CHECK(e->pos.x < 7.0f);                            /* atravessou para a sala da esquerda */
     }
 
+    /* porta dupla: duas seguidas formam um par; a segunda e espelhada (abre ao contrario) */
+    {
+        const char *tmp = "tests/fixtures/_portas.txt";
+        FILE *f = fopen(tmp, "w");
+        int ok;
+        fputs("#########\n"
+              "#@..#...#\n"
+              "##+++####\n"      /* 3 horizontais: (2,2) normal, (3,2) espelhada, (4,2) normal */
+              "#...+...#\n"      /* 2 verticais: (4,3) normal, (4,4) espelhada */
+              "#...+..T#\n"
+              "#########\n", f);
+        fclose(f);
+        ok = level_load(&g.level, tmp);
+        remove(tmp);
+        CHECK(ok);
+        CHECK(g.level.doorCount == 5);
+        if (g.level.doorCount == 5) {
+            Door *dd = g.level.doors;   /* ordem de leitura: (2,2) (3,2) (4,2) (4,3) (4,4) */
+            CHECK(dd[0].horizontal && !dd[0].mirror);
+            CHECK(dd[1].horizontal &&  dd[1].mirror);
+            CHECK(dd[2].horizontal && !dd[2].mirror);
+            CHECK(!dd[3].horizontal && !dd[3].mirror);
+            CHECK(!dd[4].horizontal &&  dd[4].mirror);
+        }
+    }
+
     if (failures == 0) printf("testes de portas passaram\n");
     return failures != 0;
 }

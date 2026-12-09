@@ -9,6 +9,8 @@
 /* Camera inclinada que segue o jogador (visao de cima, olhando um pouco para frente). */
 #define CAM_HEIGHT 14.0f
 #define CAM_BACK    7.0f
+#define CAM_LOOK_DIST   5.0f   /* Shift ou Q: quanto a camera avanca (celulas) com o mouse na borda */
+#define CAM_LOOK_SMOOTH 0.12f  /* fracao do caminho que a camera anda por quadro (suaviza) */
 
 static GLdouble mvMatrix[16], projMatrix[16];
 static GLint    viewport[4];
@@ -16,6 +18,7 @@ static GLint    viewport[4];
 void render_init(void)
 {
     anim_init();                      /* modelos e animacoes dos personagens (glm) */
+    ui_init();                        /* spritesheet da interface (ui.c) */
     glClearColor(0.05f, 0.04f, 0.09f, 1.0f);
     glEnable(GL_DEPTH_TEST);          /* visibilidade: z-buffer */
     glEnable(GL_CULL_FACE);           /* visibilidade: back-face culling */
@@ -42,11 +45,34 @@ static void set_camera(void)
     glLoadIdentity();
     gluPerspective(45.0, (double)w / h, 0.1, 100.0);
 
-    glMatrixMode(GL_MODELVIEW);
-    glLoadIdentity();
-    gluLookAt(g.player.pos.x, CAM_HEIGHT, g.player.pos.y + CAM_BACK,
-              g.player.pos.x, 0.0,        g.player.pos.y,
-              0.0, 1.0, 0.0);
+    /* Shift: a camera avanca para onde o mouse aponta. O deslocamento sai da posicao do
+     * mouse na TELA (-1 a 1 do centro as bordas), e nao do ponto no chao: assim ele nao
+     * se realimenta quando a camera anda. Ao soltar, volta suave para o jogador. */
+    {
+        static float offX = 0, offZ = 0;
+        float tx = 0, tz = 0, cx, cz;
+        /* Shift, ou Q (o GLUT do macOS nao entrega o Shift; Q funciona em todo sistema) */
+        if ((g.input.look || g.input.keys['q']) && g.state == STATE_PLAYING) {
+            tx = (g.input.mouseX - w * 0.5f) / (w * 0.5f);
+            tz = (g.input.mouseY - h * 0.5f) / (h * 0.5f);   /* mouse para baixo = +z (para a camera) */
+            if (tx < -1) tx = -1;
+            if (tx >  1) tx =  1;
+            if (tz < -1) tz = -1;
+            if (tz >  1) tz =  1;
+            tx *= CAM_LOOK_DIST;
+            tz *= CAM_LOOK_DIST;
+        }
+        offX += (tx - offX) * CAM_LOOK_SMOOTH;
+        offZ += (tz - offZ) * CAM_LOOK_SMOOTH;
+        cx = g.player.pos.x + offX;
+        cz = g.player.pos.y + offZ;
+
+        glMatrixMode(GL_MODELVIEW);
+        glLoadIdentity();
+        gluLookAt(cx, CAM_HEIGHT, cz + CAM_BACK,
+                  cx, 0.0,        cz,
+                  0.0, 1.0, 0.0);
+    }
 
     /* guarda as matrizes para o gluUnProject do mouse */
     glGetDoublev(GL_MODELVIEW_MATRIX, mvMatrix);
@@ -387,13 +413,23 @@ static void draw_doors(void)
         const Door *d = &g.level.doors[i];
         float swing = d->open * 90.0f * (d->side ? d->side : 1);
         glPushMatrix();
-        if (d->horizontal) {
+        /* segunda folha da porta dupla (mirror): dobradica na outra ponta e giro ao
+         * contrario, para as duas folhas irem para o mesmo lado (side) abrindo como saloon */
+        if (d->horizontal && !d->mirror) {
             glTranslatef((float)d->tx, 0.0f, d->ty + 0.5f);   /* dobradica na ponta esquerda */
             glRotatef(-swing, 0, 1, 0);
-        } else {
+        } else if (d->horizontal) {
+            glTranslatef(d->tx + 1.0f, 0.0f, d->ty + 0.5f);   /* dobradica na ponta direita */
+            glRotatef(swing, 0, 1, 0);
+            glRotatef(180.0f, 0, 1, 0);                       /* folha ao longo de -x */
+        } else if (!d->mirror) {
             glTranslatef(d->tx + 0.5f, 0.0f, (float)d->ty);   /* dobradica na ponta de cima */
             glRotatef(swing, 0, 1, 0);
             glRotatef(-90.0f, 0, 1, 0);                       /* deita a folha ao longo de +z */
+        } else {
+            glTranslatef(d->tx + 0.5f, 0.0f, d->ty + 1.0f);   /* dobradica na ponta de baixo */
+            glRotatef(-swing, 0, 1, 0);
+            glRotatef(90.0f, 0, 1, 0);                        /* folha ao longo de -z */
         }
         if (list) {
             glColor3f(1, 1, 1);
@@ -642,11 +678,36 @@ static void draw_character(const Entity *e, int slot, float r, float gr, float b
     draw_box_character(e, r, gr, b);                             /* modelos nao carregaram */
 }
 
-static void draw_enemies(void)
+/* Anel no chao sob o personagem (opcao de acessibilidade): mostra quem e quem sem depender so da cor. */
+static void draw_ring(const Entity *e, const float c[3], float radius)
 {
     int i;
-    for (i = 0; i < g.enemyCount; i++)
-        draw_character(&g.enemies[i], i + 1, 0.95f, 0.75f, 0.15f);
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_CULL_FACE);                              /* a faixa e plana: aparece de qualquer lado */
+    glColor3f(c[0], c[1], c[2]);
+    glBegin(GL_QUAD_STRIP);
+    for (i = 0; i <= 24; i++) {
+        float a = (float)i / 24.0f * 6.2831853f, cs = cosf(a), sn = sinf(a);
+        glVertex3f(e->pos.x + cs * radius,          0.04f, e->pos.y + sn * radius);
+        glVertex3f(e->pos.x + cs * (radius + 0.09f), 0.04f, e->pos.y + sn * (radius + 0.09f));
+    }
+    glEnd();
+    glPopAttrib();
+}
+
+static void draw_enemies(void)
+{
+    const Palette *pal = palette();
+    int i;
+    for (i = 0; i < g.enemyCount; i++) {
+        const Entity *e = &g.enemies[i];
+        if (cfg.enemyRing && e->alive) draw_ring(e, pal->enemy, 0.55f);
+        if (e->boss)                               /* atirador fixo da EL INFIERNO: vermelho */
+            draw_character(e, i + 1, 0.85f, 0.10f, 0.08f);
+        else
+            draw_character(e, i + 1, pal->enemy[0], pal->enemy[1], pal->enemy[2]);
+    }
 }
 
 /* Execucao: o modelo do jogador vira a animacao de corpo inteiro da arma com que ele
@@ -662,7 +723,7 @@ static int draw_execution(const Entity *pl)
     glTranslatef(pl->pos.x, 0.0f, pl->pos.y);
     glRotatef(90.0f - pl->angle * RAD2DEG, 0, 1, 0);
     glScalef(ANIM_SCALE, ANIM_SCALE, ANIM_SCALE);
-    glColor3f(1.0f, 0.2f, 0.6f);
+    glColor3fv(palette()->player);
     ok = anim_draw(id, progress);
     glPopMatrix();
     return ok;
@@ -685,7 +746,7 @@ static void draw_dodge(const Entity *pl)
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     for (k = 1; k <= 3; k++) {
-        glColor4f(1.0f, 0.5f, 0.8f, 0.35f - 0.09f * k);
+        glColor4f(palette()->player[0], palette()->player[1], palette()->player[2], 0.35f - 0.09f * k);
         glPushMatrix();
         glTranslatef(pl->pos.x - pl->dodgeDir.x * 0.4f * k, 0.4f, pl->pos.y - pl->dodgeDir.y * 0.4f * k);
         glutSolidCube(0.6);
@@ -697,8 +758,8 @@ static void draw_dodge(const Entity *pl)
     glTranslatef(pl->pos.x, DODGE_PIVOT_Y, pl->pos.y);
     glRotatef(roll, pl->dodgeDir.y, 0, -pl->dodgeDir.x);         /* cambalhota ao longo da direcao */
     glTranslatef(-pl->pos.x, -DODGE_PIVOT_Y, -pl->pos.y);
-    if (elapsed < DODGE_IFRAMES) draw_character(pl, 0, 0.6f, 0.95f, 1.0f);   /* azul claro: invulneravel */
-    else                         draw_character(pl, 0, 1.0f, 0.2f, 0.6f);
+    if (elapsed < DODGE_IFRAMES) draw_character(pl, 0, palette()->dodge[0], palette()->dodge[1], palette()->dodge[2]);   /* cor propria: invulneravel */
+    else                         draw_character(pl, 0, palette()->player[0], palette()->player[1], palette()->player[2]);
     glPopMatrix();
 }
 
@@ -707,15 +768,16 @@ static void draw_player(void)
     const Entity *pl = &g.player;
     if (pl->alive && pl->action == ACTION_EXECUTE && draw_execution(pl)) return;
     if (pl->alive && pl->action == ACTION_DODGE) { draw_dodge(pl); return; }
-    draw_character(pl, 0, 1.0f, 0.2f, 0.6f);
+    if (cfg.enemyRing && pl->alive) draw_ring(pl, palette()->player, 0.55f);
+    draw_character(pl, 0, palette()->player[0], palette()->player[1], palette()->player[2]);
 }
 
 /* Golpes: a reta do disparo (linha sem iluminacao) e o objeto que corre por ela.
  * Rosa = do jogador, laranja = de inimigo. */
 static void side_color(const Bullet *b, float k)
 {
-    if (b->fromPlayer) glColor3f(1.0f * k, 0.2f * k, 0.6f * k);
-    else               glColor3f(1.0f * k, 0.5f * k, 0.1f * k);
+    const float *c = b->fromPlayer ? palette()->player : palette()->enemyShot;
+    glColor3f(c[0] * k, c[1] * k, c[2] * k);
 }
 
 /* Tamanho desenhado da bala (retangulo), independente do raio de colisao. */
@@ -782,134 +844,45 @@ static void draw_shots(void)
     }
 }
 
-static const char *weapon_name(WeaponType w)
+/* Linha de aviso do atirador fixo: enquanto ele mira (BOSS_AIMING), mostra por onde o tiro
+ * vai sair, ate a primeira parede (a mesma reta da bala). Na escopeta, mostra tambem as
+ * bordas do leque. Pisca cada vez mais rapido perto do disparo. */
+#define BOSS_FAN_DEG (9.0f * BOSS_SHOTGUN_MULT)   /* borda do leque (SHOTGUN_PATTERN vai a 9 graus) */
+
+static void boss_line(const Entity *e, float ang, float bright)
 {
-    switch (w) {
-    case WEAPON_BAT:     return "Taco";
-    case WEAPON_PISTOL:  return "Pistola";
-    case WEAPON_SHOTGUN: return "Escopeta";
-    case WEAPON_RIFLE:   return "Rifle";
-    case WEAPON_KNIFE:   return "Faca";
-    default:             return "Punhos";
-    }
+    Vec2 dir, end;
+    dir.x = cosf(ang);
+    dir.y = sinf(ang);
+    end = raycast_shot(&g.level, e->pos, dir, 60.0f);
+    glColor4f(1.0f, 0.15f, 0.1f, bright);
+    glBegin(GL_LINES);
+    glVertex3f(e->pos.x, SHOT_HEIGHT, e->pos.y);
+    glVertex3f(end.x,    SHOT_HEIGHT, end.y);
+    glEnd();
 }
 
-/* ---------- texto 2D (HUD, menu e telas de fim) ---------- */
-
-/* Liga a projecao ortografica em pixels (origem embaixo a esquerda), sem luz e sem z-buffer. */
-static void begin_2d(int w, int h)
+static void draw_boss_warnings(void)
 {
+    int i;
     glDisable(GL_LIGHTING);
-    glDisable(GL_DEPTH_TEST);
-    glMatrixMode(GL_PROJECTION);
-    glPushMatrix();
-    glLoadIdentity();
-    gluOrtho2D(0, w, 0, h);
-    glMatrixMode(GL_MODELVIEW);
-    glPushMatrix();
-    glLoadIdentity();
-}
-
-static void end_2d(void)
-{
-    glPopMatrix();
-    glMatrixMode(GL_PROJECTION);
-    glPopMatrix();
-    glMatrixMode(GL_MODELVIEW);
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_LIGHTING);
-}
-
-static void draw_text(int x, int y, float r, float gr, float b, const char *s)
-{
-    glColor3f(r, gr, b);
-    glRasterPos2i(x, y);
-    glutBitmapString(GLUT_BITMAP_HELVETICA_18, (const unsigned char *)s);
-}
-
-/* Largura do texto em pixels, para centralizar. */
-static int text_width(const char *s)
-{
-    return glutBitmapLength(GLUT_BITMAP_HELVETICA_18, (const unsigned char *)s);
-}
-
-static void draw_centered(int w, int y, float r, float gr, float b, const char *s)
-{
-    draw_text((w - text_width(s)) / 2, y, r, gr, b, s);
-}
-
-/* Escurece a cena atras das telas de fim para o texto ler bem. */
-static void dim_screen(int w, int h)
-{
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glColor4f(0.0f, 0.0f, 0.0f, 0.65f);
-    glBegin(GL_QUADS);
-    glVertex2i(0, 0); glVertex2i(w, 0); glVertex2i(w, h); glVertex2i(0, h);
-    glEnd();
+    glLineWidth(2.0f);
+    for (i = 0; i < g.enemyCount; i++) {
+        const Entity *e = &g.enemies[i];
+        float bright;
+        if (!e->boss || !e->alive || e->state == AI_STUNNED || e->bossPhase != BOSS_AIMING) continue;
+        bright = 0.55f + 0.45f * (fmodf(e->bossTimer * 20.0f, 1.0f) < 0.5f);
+        boss_line(e, e->bossAim, bright);
+        if (e->weapon == WEAPON_SHOTGUN) {
+            boss_line(e, e->bossAim - BOSS_FAN_DEG * 0.017453293f, bright * 0.5f);
+            boss_line(e, e->bossAim + BOSS_FAN_DEG * 0.017453293f, bright * 0.5f);
+        }
+    }
+    glLineWidth(1.0f);
     glDisable(GL_BLEND);
-}
-
-static void draw_hud(void)
-{
-    char buf[128];
-    int w = glutGet(GLUT_WINDOW_WIDTH), h = glutGet(GLUT_WINDOW_HEIGHT);
-    const Entity *pl = &g.player;
-
-    if (weapon_is_ranged(pl->weapon))
-        snprintf(buf, sizeof buf, "Arma: %s (%d)   Pontos: %d", weapon_name(pl->weapon), pl->ammo, g.score);
-    else
-        snprintf(buf, sizeof buf, "Arma: %s   Pontos: %d", weapon_name(pl->weapon), g.score);
-
-    begin_2d(w, h);
-    draw_text(12, h - 26, 1.0f, 1.0f, 1.0f, buf);
-
-    snprintf(buf, sizeof buf, "Fase %d - %s   Inimigos: %d/%d", g.levelIndex + 1,
-             level_name(g.levelIndex), enemies_alive(), g.enemyCount);
-    draw_text(12, h - 52, 0.8f, 0.8f, 1.0f, buf);
-
-    if (pl->dodgeCooldown > 0)
-        snprintf(buf, sizeof buf, "Esquiva [E]: %.1f s", pl->dodgeCooldown);
-    else
-        snprintf(buf, sizeof buf, "Esquiva [E]: pronta");
-    if (pl->dodgeCooldown > 0) draw_text(12, h - 78, 0.6f, 0.6f, 0.6f, buf);
-    else                       draw_text(12, h - 78, 0.6f, 0.95f, 1.0f, buf);
-
-    if (g.state == STATE_DEAD) {
-        dim_screen(w, h);
-        draw_centered(w, h / 2 + 20, 1.0f, 0.3f, 0.3f, "Voce morreu");
-        draw_centered(w, h / 2 - 12, 1.0f, 1.0f, 1.0f, "R para reiniciar a fase   |   M para o menu");
-    } else if (g.state == STATE_LEVEL_CLEAR) {
-        snprintf(buf, sizeof buf, "Fase %d concluida!   Pontos: %d", g.levelIndex + 1, g.score);
-        dim_screen(w, h);
-        draw_centered(w, h / 2 + 20, 0.2f, 1.0f, 1.0f, buf);
-        draw_centered(w, h / 2 - 12, 1.0f, 1.0f, 1.0f, "Enter para a proxima fase   |   M para o menu");
-    } else if (g.state == STATE_WIN) {
-        snprintf(buf, sizeof buf, "Voce venceu!   Pontos: %d", g.score);
-        dim_screen(w, h);
-        draw_centered(w, h / 2 + 20, 1.0f, 0.8f, 0.2f, buf);
-        draw_centered(w, h / 2 - 12, 1.0f, 1.0f, 1.0f, "Enter para voltar ao menu");
-    }
-    end_2d();
-}
-
-/* Menu de selecao de fase: lista as fases da tabela do progress.c. */
-static void draw_menu(void)
-{
-    char buf[96];
-    int i, w = glutGet(GLUT_WINDOW_WIDTH), h = glutGet(GLUT_WINDOW_HEIGHT);
-
-    begin_2d(w, h);
-    draw_centered(w, h - 140, 1.0f, 0.2f, 0.6f, "TOP-DOWN 3D");
-    draw_centered(w, h - 175, 0.8f, 0.8f, 1.0f, "Escolha a fase");
-    for (i = 0; i < level_count(); i++) {
-        int sel = (i == g.menuSel);
-        snprintf(buf, sizeof buf, "%s%d - %s", sel ? "> " : "  ", i + 1, level_name(i));
-        if (sel) draw_centered(w, h - 230 - i * 34, 0.2f, 1.0f, 1.0f, buf);
-        else     draw_centered(w, h - 230 - i * 34, 0.7f, 0.7f, 0.7f, buf);
-    }
-    draw_centered(w, 70, 0.6f, 0.6f, 0.6f, "W/S ou 1-9 escolhem   |   Enter comeca   |   Esc sai");
-    end_2d();
+    glEnable(GL_LIGHTING);
 }
 
 void render(void)
@@ -922,7 +895,8 @@ void render(void)
     GLfloat accentCol[] = { 0.30f, 0.06f, 0.22f, 1.0f };
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    if (g.state == STATE_MENU) { draw_menu(); return; }
+    if (g.state == STATE_MENU) { ui_menu(); return; }
+    if (g.state == STATE_OPTIONS && g.optionsReturn == STATE_MENU) { ui_options(); return; }   /* opcoes do menu inicial: sem cena */
     set_camera();
 
     glLightfv(GL_LIGHT0, GL_POSITION, lightPos);   /* depois do gluLookAt: fica no mundo */
@@ -938,8 +912,9 @@ void render(void)
     draw_enemies();
     draw_player();
     draw_shots();
+    draw_boss_warnings();
     draw_window_glass();               /* transparente: depois de tudo que e opaco */
-    draw_hud();
+    ui_hud();
 }
 
 /* Projeta o pixel do mouse no plano do chao (y = 0): raio do plano proximo ao distante. */

@@ -464,6 +464,16 @@ int main(void)
     press_dodge();
     CHECK(g.player.action == ACTION_EXECUTE);
 
+    /* ---------- corpo a corpo acerta varios inimigos de uma vez ---------- */
+    reset();
+    g.player.weapon = WEAPON_BAT;
+    g.player.pos.x = 1.5f; g.player.pos.y = 1.5f;
+    g.enemies[0].pos.x = 2.6f; g.enemies[0].pos.y = 1.3f;   /* dois lado a lado na frente */
+    g.enemies[1].pos.x = 2.6f; g.enemies[1].pos.y = 1.7f;
+    weapon_attack(&g.player, g.input.mouseWorld, 1);
+    run(0.2f);
+    CHECK(!g.enemies[0].alive && !g.enemies[1].alive);
+
     if (failures == 0) printf("testes de armas passaram\n");
     return failures != 0;
 }

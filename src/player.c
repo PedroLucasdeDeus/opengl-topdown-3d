@@ -38,7 +38,8 @@ static void swap_weapon(void)
     weapon_throw(pl, g.input.mouseWorld, 1);
     if (pk) {
         pl->weapon = pk->weapon;
-        pl->ammo = pk->ammo;
+        /* modo dificil: cada vez que pega, a arma vem com metade da municao (ate zerar) */
+        pl->ammo = g.hardMode ? pk->ammo / 2 : pk->ammo;
         pk->alive = 0;
     }
 }
@@ -71,10 +72,10 @@ static void try_dodge(void)
     float len;
 
     if (pl->dodgeCooldown > 0) return;
-    if (g.input.keys['w']) d.y -= 1;
-    if (g.input.keys['s']) d.y += 1;
-    if (g.input.keys['a']) d.x -= 1;
-    if (g.input.keys['d']) d.x += 1;
+    if (action_down(ACT_UP))    d.y -= 1;
+    if (action_down(ACT_DOWN))  d.y += 1;
+    if (action_down(ACT_LEFT))  d.x -= 1;
+    if (action_down(ACT_RIGHT)) d.x += 1;
     len = sqrtf(d.x * d.x + d.y * d.y);
     if (len == 0) { d.x = cosf(pl->angle); d.y = sinf(pl->angle); len = 1.0f; }
     pl->dodgeDir.x = d.x / len;
@@ -121,10 +122,10 @@ static void move(float dt)
     Vec2 d = { 0, 0 };
     float len;
 
-    if (g.input.keys['w']) d.y -= 1;
-    if (g.input.keys['s']) d.y += 1;
-    if (g.input.keys['a']) d.x -= 1;
-    if (g.input.keys['d']) d.x += 1;
+    if (action_down(ACT_UP))    d.y -= 1;
+    if (action_down(ACT_DOWN))  d.y += 1;
+    if (action_down(ACT_LEFT))  d.x -= 1;
+    if (action_down(ACT_RIGHT)) d.x += 1;
     len = sqrtf(d.x * d.x + d.y * d.y);
     if (len > 0) {
         pl->pos.x += d.x / len * PLAYER_SPEED * dt;
@@ -139,11 +140,11 @@ void player_update(float dt)
 {
     Entity *pl = &g.player;
     int rightPressed = g.input.mouseRight && !prevRight;
-    int spacePressed = g.input.keys[' '] && !prevSpace;
-    int dodgePressed = g.input.keys['e'] && !prevDodge;
+    int spacePressed = action_down(ACT_EXECUTE) && !prevSpace;
+    int dodgePressed = action_down(ACT_DODGE) && !prevDodge;
     prevRight = g.input.mouseRight;
-    prevSpace = g.input.keys[' '];
-    prevDodge = g.input.keys['e'];
+    prevSpace = action_down(ACT_EXECUTE);
+    prevDodge = action_down(ACT_DODGE);
 
     if (!pl->alive) return;
     if (pl->cooldown > 0) pl->cooldown -= dt;

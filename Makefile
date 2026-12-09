@@ -66,7 +66,7 @@ run: $(TARGET)
 	./$(TARGET)
 
 # ---------- testes: rodam sem janela, sem som e sem placa de video ----------
-GAME_SRC  = src/collision.c src/level.c src/scenery.c tests/audio_stub.c
+GAME_SRC  = src/collision.c src/level.c src/scenery.c src/settings.c tests/audio_stub.c
 TEST_LIBS = -lm
 
 test:
@@ -81,6 +81,8 @@ test:
 	./tests/test_door$(EXE)
 	$(CC) $(CFLAGS) -o tests/test_levels$(EXE) tests/test_levels.c src/progress.c src/enemy_ai.c src/weapon.c $(GAME_SRC) $(TEST_LIBS)
 	./tests/test_levels$(EXE)
+	$(CC) $(CFLAGS) -o tests/test_settings$(EXE) tests/test_settings.c src/progress.c src/player.c src/enemy_ai.c src/weapon.c $(GAME_SRC) $(TEST_LIBS)
+	./tests/test_settings$(EXE)
 	$(CC) $(CFLAGS) -o tests/test_scenery$(EXE) tests/test_scenery.c src/enemy_ai.c src/weapon.c $(GAME_SRC) $(TEST_LIBS)
 	./tests/test_scenery$(EXE)
 	$(CC) $(CFLAGS) -o tests/test_models$(EXE) tests/test_models.c src/model.c src/texture.c src/scenery.c $(TEST_LIBS)
@@ -89,6 +91,6 @@ test:
 clean:
 	rm -f src/*.o third_party/glm/glm.o third_party/miniaudio/miniaudio.o $(TARGET) tests/test_collision$(EXE) \
 	      tests/test_weapon$(EXE) tests/test_ai$(EXE) tests/test_door$(EXE) tests/test_levels$(EXE) \
-	      tests/test_scenery$(EXE) tests/test_models$(EXE)
+	      tests/test_scenery$(EXE) tests/test_models$(EXE) tests/test_settings$(EXE)
 
 .PHONY: all run test clean
