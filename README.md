@@ -1,4 +1,4 @@
-# opengl-topdown-3d
+# Dialin' Deadline
 
 Jogo top-down em 3D com jogabilidade 2D, em C e OpenGL (pipeline fixo) com GLUT.
 Trabalho final de Computação Gráfica (UFPI).

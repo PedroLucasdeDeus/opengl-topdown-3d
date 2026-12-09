@@ -199,7 +199,7 @@ int main(int argc, char **argv)
     glutInit(&argc, argv);
     glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGB | GLUT_DEPTH);
     glutInitWindowSize(WINDOW_W, WINDOW_H);
-    glutCreateWindow("Top-down 3D");
+    glutCreateWindow("Dialin' Deadline");
 
     render_init();
     {   /* a captura de tela (--shot) nao toca som */
