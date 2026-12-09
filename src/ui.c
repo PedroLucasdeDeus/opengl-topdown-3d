@@ -11,7 +11,7 @@
 #include <string.h>
 #include "game.h"
 
-#define GAME_TITLE "TOP-DOWN 3D"
+#define GAME_TITLE "DIALIN' DEADLINE"
 #define PI_F 3.14159265f
 
 /* ---------- spritesheet ---------- */
