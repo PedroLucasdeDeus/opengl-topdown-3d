@@ -1,7 +1,8 @@
 Sons e musica do jogo (pasta audio/).
 
 Sons das armas (disparos de pistola, escopeta e rifle)
-  Fonte: forum do Cube Engine, http://cubeengine.com/forum.php4?action=display_thread&thread_id=2164
+  Autor: Michel (sound designer, Alemanha), "New Soundpack For Sauerbraten", 27/07/2009.
+  Fonte: forum do Cube & Cube 2, http://cubeengine.com/forum.php4?action=display_thread&thread_id=2164
   Licenca: Creative Commons Atribuicao 3.0 (CC BY 3.0), conforme informado pela dupla em 09/12/2026.
   Exige credito ao autor: este arquivo e o relatorio citam a fonte.
 
