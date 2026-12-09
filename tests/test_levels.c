@@ -36,7 +36,7 @@ int main(void)
 
     /* ---------- toda fase da tabela e jogavel ---------- */
     CHECK(level_count() >= 3);
-    for (i = 0; i < level_count(); i++) {
+    for (i = 0; i <= level_secret(); i++) {         /* inclui a fase secreta (EL INFIERNO) */
         g.levelStartScore = 0;
         game_start_level(i);
         CHECK_LEVEL(g.state == STATE_PLAYING && g.levelIndex == i, i);
@@ -55,7 +55,7 @@ int main(void)
             CHECK_LEVEL(find_path(&g.level, g.level.playerSpawn, g.pickups[k].pos, path, PATH_MAX_LEN) > 0, i);
         CHECK_LEVEL(g.pickupCount > 0, i);         /* o jogador comeca desarmado: precisa de arma no mapa */
     }
-    CHECK(strlen(level_name(-1)) == 0 && strlen(level_name(level_count())) == 0);   /* indice invalido */
+    CHECK(strlen(level_name(-1)) == 0 && strlen(level_name(level_secret() + 1)) == 0);   /* indice invalido */
 
     /* ---------- a fase termina quando morre o ultimo inimigo ---------- */
     new_run(0);
@@ -127,6 +127,41 @@ int main(void)
     g.menuSel = 0;
     progress_key(' ');                                          /* espaco confirma a destacada */
     CHECK(g.state == STATE_PLAYING && g.levelIndex == 0);
+
+    /* modo dificil: H liga/desliga; Y so abre a fase secreta com ele ligado */
+    g.state = STATE_MENU;
+    g.hardMode = 0;
+    progress_key('y');
+    CHECK(g.state == STATE_MENU);
+    progress_key('h');
+    CHECK(g.hardMode == 1 && g.state == STATE_MENU);
+    progress_key('y');
+    CHECK(g.state == STATE_PLAYING && g.levelIndex == level_secret());
+    {   /* o atirador fixo existe, nao larga a arma e so morre no corpo a corpo */
+        int b = -1;
+        for (k = 0; k < g.enemyCount; k++) if (g.enemies[k].boss) b = k;
+        CHECK(b >= 0);
+        if (b >= 0) {
+            Entity *B = &g.enemies[b];
+            Bullet *bl = &g.bullets[0];
+            memset(bl, 0, sizeof *bl);
+            drop_weapon(B);
+            CHECK(B->weapon != WEAPON_NONE);
+            g.player.pos.x = B->pos.x - 1.0f; g.player.pos.y = B->pos.y;
+            g.player.angle = 0;
+            g.player.weapon = WEAPON_PISTOL; g.player.ammo = 5; g.player.cooldown = 0;
+            weapon_attack(&g.player, B->pos, 1);
+            for (k = 0; k < 30; k++) bullets_update(1.0f / 60);
+            CHECK(B->alive && B->state != AI_STUNNED);       /* a bala nao o fere */
+            g.player.weapon = WEAPON_BAT; g.player.cooldown = 0;
+            weapon_attack(&g.player, B->pos, 1);
+            for (k = 0; k < 30; k++) bullets_update(1.0f / 60);
+            CHECK(!B->alive);                                /* o taco mata */
+        }
+    }
+    g.state = STATE_MENU;
+    progress_key('h');
+    CHECK(g.hardMode == 0);
 
     /* M leva ao menu a partir da tela de morte e da de fase concluida */
     g.state = STATE_DEAD;

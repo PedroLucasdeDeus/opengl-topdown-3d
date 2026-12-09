@@ -270,7 +270,8 @@ static void hud_top_left(void)
     y += 9.0f * unit;
     text(x, y, buf, 3 * unit, PINK, 1.0f);
     bigW = text_width(buf, 3 * unit);
-    snprintf(buf, sizeof buf, "FASE %d - %s", g.levelIndex + 1, level_name(g.levelIndex));
+    snprintf(buf, sizeof buf, "FASE %d - %s%s", g.levelIndex + 1, level_name(g.levelIndex),
+             g.hardMode ? "  [DIFICIL]" : "");
     text(x, y + 25.0f * unit, buf, unit, WHITE, 0.9f);
 
     for (i = 0; i < POPUPS; i++) {                          /* "+100" sobe e some */

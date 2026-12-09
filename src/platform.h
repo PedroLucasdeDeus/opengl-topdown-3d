@@ -24,6 +24,13 @@ static inline void glutBitmapString(void *font, const unsigned char *s)
 /* O GLUT da Apple nao sai do laco principal: encerra o programa (o atexit fecha o audio). */
 #define glutLeaveMainLoop() exit(0)
 
+/* O GLUT da Apple nao entrega o Shift como tecla especial: la a camera de olhar usa a
+ * tecla Q (que tambem vale nos outros sistemas). Estas constantes so fazem compilar. Valores iguais aos da freeglut. */
+#ifndef GLUT_KEY_SHIFT_L
+#define GLUT_KEY_SHIFT_L 0x0070
+#define GLUT_KEY_SHIFT_R 0x0071
+#endif
+
 #else
 #include <GL/freeglut.h>
 #endif

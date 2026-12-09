@@ -121,6 +121,8 @@ static void on_timer(int value)
     lastTime = now;
     if (dt > MAX_DT) dt = MAX_DT;
 
+    /* a camera pode ter andado (Shift) com o mouse parado: refaz o ponto do chao sob ele */
+    g.input.mouseWorld = screen_to_world(g.input.mouseX, g.input.mouseY);
     update(dt);
     {   /* o cursor do sistema some durante o jogo: a mira do ui.c o substitui */
         static int hidden = -1;
@@ -169,12 +171,14 @@ static int special_code(int k)
 static void on_special_down(int k, int x, int y)
 {
     (void)x; (void)y;
+    if (k == GLUT_KEY_SHIFT_L || k == GLUT_KEY_SHIFT_R) g.input.look = 1;   /* camera de olhar */
     if (special_code(k)) key_pressed((unsigned char)special_code(k));
 }
 
 static void on_special_up(int k, int x, int y)
 {
     (void)x; (void)y;
+    if (k == GLUT_KEY_SHIFT_L || k == GLUT_KEY_SHIFT_R) g.input.look = 0;
     if (special_code(k)) g.input.keys[special_code(k)] = 0;
 }
 

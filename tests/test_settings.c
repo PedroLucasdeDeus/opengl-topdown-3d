@@ -23,11 +23,11 @@ static void test_bindings(void)
     g.input.keys['e'] = 1;
     CHECK(action_down(ACT_DODGE) && !action_down(ACT_UP));
 
-    CHECK(bind_key(ACT_DODGE, 'q') == 1 && cfg.keys[ACT_DODGE] == 'q');
+    CHECK(bind_key(ACT_DODGE, 'x') == 1 && cfg.keys[ACT_DODGE] == 'x');
     CHECK(!action_down(ACT_DODGE));                       /* 'e' ja nao e a esquiva */
-    CHECK(!bind_key(ACT_DODGE, 'r') && cfg.keys[ACT_DODGE] == 'q');   /* reservada: nada muda */
+    CHECK(!bind_key(ACT_DODGE, 'r') && cfg.keys[ACT_DODGE] == 'x');   /* reservada: nada muda */
     CHECK(!bind_key(ACT_DODGE, 27) && !bind_key(ACT_DODGE, 13) && !bind_key(ACT_DODGE, 'p'));
-    CHECK(key_is_reserved('m') && key_is_reserved('t') && !key_is_reserved('q'));
+    CHECK(key_is_reserved('m') && key_is_reserved('t') && key_is_reserved('q') && !key_is_reserved('x'));
 
     /* tecla ja usada por outra acao: as duas trocam, nenhuma fica sem tecla nem repetida */
     CHECK(bind_key(ACT_UP, 'd') == 1);
@@ -38,7 +38,7 @@ static void test_bindings(void)
         char name[32];
         key_name(KEY_LEFT, name, sizeof name); CHECK(strcmp(name, "SETA ESQUERDA") == 0);
         key_name(' ', name, sizeof name);      CHECK(strcmp(name, "ESPACO") == 0);
-        key_name('q', name, sizeof name);      CHECK(strcmp(name, "Q") == 0);
+        key_name('x', name, sizeof name);      CHECK(strcmp(name, "X") == 0);
     }
     settings_defaults();
 }
@@ -90,11 +90,11 @@ static void test_options_menu(void)
     options_key(27);                                                  /* Esc cancela a captura, nao fecha */
     CHECK(!g.optCapture && g.state == STATE_OPTIONS);
     options_key(13);
-    options_key('q');
-    CHECK(!g.optCapture && cfg.keys[ACT_DODGE] == 'q');
+    options_key('x');
+    CHECK(!g.optCapture && cfg.keys[ACT_DODGE] == 'x');
     options_key(13);
     options_key(' ');                                                 /* espaco tambem pode ser tecla */
-    CHECK(cfg.keys[ACT_DODGE] == ' ' && cfg.keys[ACT_EXECUTE] == 'q');   /* trocou com quem tinha o espaco */
+    CHECK(cfg.keys[ACT_DODGE] == ' ' && cfg.keys[ACT_EXECUTE] == 'x');   /* trocou com quem tinha o espaco */
 
     while (g.optSel < ROW_COLOR) options_key('s');                    /* modo de cor: A/D rodam */
     options_key('d'); CHECK(cfg.colorMode == 1);
@@ -127,7 +127,7 @@ static void test_file(void)
     const char *path = "tests/_config_teste.tmp";
     FILE *f;
     settings_defaults();
-    bind_key(ACT_DODGE, 'q');
+    bind_key(ACT_DODGE, 'x');
     bind_key(ACT_UP, KEY_UP);
     cfg.colorMode = 3; cfg.enemyRing = 1; cfg.reduceFlash = 1; cfg.uiSize = 2; g.showShotLines = 0;
     CHECK(settings_save(path) == 1);
@@ -135,7 +135,7 @@ static void test_file(void)
     settings_defaults();
     CHECK(cfg.keys[ACT_DODGE] == 'e');
     CHECK(settings_load(path) == 1);
-    CHECK(cfg.keys[ACT_DODGE] == 'q' && cfg.keys[ACT_UP] == KEY_UP && cfg.colorMode == 3 &&
+    CHECK(cfg.keys[ACT_DODGE] == 'x' && cfg.keys[ACT_UP] == KEY_UP && cfg.colorMode == 3 &&
           cfg.enemyRing == 1 && cfg.reduceFlash == 1 && cfg.uiSize == 2 && g.showShotLines == 0);
 
     /* arquivo com tecla repetida, reservada ou valor fora da faixa: nao quebra as teclas */

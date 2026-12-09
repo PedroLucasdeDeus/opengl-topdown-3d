@@ -53,7 +53,7 @@ static const unsigned char DEFAULT_KEYS[ACT_COUNT] = { 'w', 's', 'a', 'd', 'e', 
 
 int key_is_reserved(unsigned char key)
 {
-    return key == 27 || key == 13 || key == 'r' || key == 'm' || key == 't' || key == 'p';
+    return key == 27 || key == 13 || key == 'r' || key == 'm' || key == 't' || key == 'p' || key == 'q';
 }
 
 void key_name(unsigned char key, char *out, int n)

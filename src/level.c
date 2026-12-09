@@ -6,9 +6,13 @@
  *               %  janela: barra o movimento como parede, mas tiro, visao e arma arremessada
  *                  passam (como por cima de um movel baixo); emenda com as paredes vizinhas
  *               espaco = vazio (fora do mapa): para fases que nao sao retangulares. Bloqueia
- *               tudo e nao e desenhado; o fim de uma linha mais curta tambem vira vazio.
+ *               o movimento e o arremesso, mas tiro e visao passam (por cima do patio, de um
+ *               predio a outro); nao e desenhado; o fim de uma linha mais curta tambem vira
+ *               vazio. Fora da grade (alem da maior linha) tudo para.
  *   Armas       1 2 3 4 5  arma no chao (taco / pistola / escopeta / rifle / faca)
  *   Inimigos    T P S R F  inimigo armado com taco / pistola / escopeta / rifle / faca
+ *               B  atirador fixo (EL INFIERNO): nao anda, municao infinita, so morre no corpo
+ *                  a corpo; alterna escopeta, pistola e rifle (enemy_ai.c, boss_update)
  *               (sem limite alem de MAX_ENEMIES; a arma aparece no proprio mapa)
  *   Pisos       . : , ~ ; =  piso da celula (liso, madeira, azulejo, carpete, xadrez, pista).
  *               Nas celulas de @, porta, arma, inimigo e movel, o piso e o da vizinha.
@@ -53,11 +57,13 @@ int level_is_solid(const Level *lv, int tx, int ty)
     return 0;
 }
 
-/* Bloqueia tiro e visao: igual ao level_is_solid, exceto o movel baixo e a janela (passam). */
+/* Bloqueia tiro e visao: igual ao level_is_solid, exceto o movel baixo, a janela e o vazio
+ * (passam). Fora da grade continua bloqueando, para a bala parar na borda do mapa. */
 int level_blocks_sight(const Level *lv, int tx, int ty)
 {
     if (!level_is_solid(lv, tx, ty)) return 0;
-    if (lv->tiles[ty][tx] == TILE_WINDOW) return 0;
+    if (tx < 0 || ty < 0 || tx >= lv->w || ty >= lv->h) return 1;
+    if (lv->tiles[ty][tx] == TILE_WINDOW || lv->tiles[ty][tx] == TILE_VOID) return 0;
     if (lv->tiles[ty][tx] == TILE_PROP) return prop_info(lv->propKind[ty][tx])->tall;
     return 1;
 }
@@ -114,7 +120,20 @@ static void spawn_pickup(Vec2 pos, WeaponType w)
     p->alive = 1;
 }
 
-/* Porta horizontal = parede dos lados esquerdo e direito (atravessa-se em y). */
+static Door *door_at(Level *lv, int tx, int ty)
+{
+    int i;
+    for (i = 0; i < lv->doorCount; i++)
+        if (lv->doors[i].tx == tx && lv->doors[i].ty == ty) return &lv->doors[i];
+    return NULL;
+}
+
+/* Porta horizontal = parede dos lados esquerdo e direito (atravessa-se em y).
+ * Duas portas seguidas na mesma direcao ("++", ou uma em cima da outra) formam uma porta
+ * dupla: a segunda e espelhada (dobradica na ponta de fora), entao as folhas abrem em
+ * direcoes opostas, cada uma para o seu lado, como uma porta de saloon. Com mais de duas
+ * seguidas, os pares se repetem (1a normal, 2a espelhada, 3a normal...). As portas estao
+ * na ordem de leitura (linha a linha), entao a de cima/esquerda ja foi decidida. */
 static void orient_doors(Level *lv)
 {
     int i;
@@ -122,6 +141,11 @@ static void orient_doors(Level *lv)
         Door *d = &lv->doors[i];
         d->horizontal = level_is_solid(lv, d->tx - 1, d->ty) &&
                         level_is_solid(lv, d->tx + 1, d->ty);
+    }
+    for (i = 0; i < lv->doorCount; i++) {
+        Door *d = &lv->doors[i];
+        Door *prev = d->horizontal ? door_at(lv, d->tx - 1, d->ty) : door_at(lv, d->tx, d->ty - 1);
+        d->mirror = prev && prev->horizontal == d->horizontal && !prev->mirror;
     }
 }
 
@@ -239,6 +263,13 @@ int level_load(Level *lv, const char *path)
                 hasPlayer = 1;
             } else if (c >= '1' && c <= '5') {
                 spawn_pickup(p, (WeaponType)(WEAPON_BAT + (c - '1')));
+            } else if (c == 'B') {
+                if (!spawn_enemy(p, WEAPON_SHOTGUN)) {
+                    fprintf(stderr, "level_load: %s tem mais de %d inimigos\n", path, MAX_ENEMIES);
+                    fclose(f);
+                    return 0;
+                }
+                g.enemies[g.enemyCount - 1].boss = 1;
             } else if (enemy_weapon(c, &w)) {
                 if (!spawn_enemy(p, w)) {
                     fprintf(stderr, "level_load: %s tem mais de %d inimigos\n", path, MAX_ENEMIES);
