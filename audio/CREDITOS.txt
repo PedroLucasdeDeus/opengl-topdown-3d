@@ -1,0 +1,3 @@
+Sons e musica do jogo (pasta audio/).
+Licenca: CC0 1.0 (dominio publico), conforme informado pela dupla em 08/12/2026.
+esquiva.wav e uma copia de assets/sounds/tacoNoVento.wav; arremesso.mp3, de assets/sounds/jogandoArma.mp3.

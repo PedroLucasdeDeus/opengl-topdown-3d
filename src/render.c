@@ -569,10 +569,45 @@ static int draw_execution(const Entity *pl)
     return ok;
 }
 
+/* Esquiva: rastro de tres copias transparentes para tras e o personagem inteiro numa cambalhota
+ * ao longo da direcao da esquiva, com o corpo azul claro enquanto vale a invulnerabilidade
+ * (i-frames). O personagem (draw_character) desenha na posicao do mundo, entao o giro usa o
+ * pivo no meio do corpo: leva o pivo para a origem, gira e traz de volta. */
+#define DODGE_PIVOT_Y 0.45f
+
+static void draw_dodge(const Entity *pl)
+{
+    float elapsed = pl->actionDuration - pl->actionTimer;
+    float roll = 360.0f * elapsed / pl->actionDuration;
+    int k;
+
+    glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT);
+    glDisable(GL_LIGHTING);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    for (k = 1; k <= 3; k++) {
+        glColor4f(1.0f, 0.5f, 0.8f, 0.35f - 0.09f * k);
+        glPushMatrix();
+        glTranslatef(pl->pos.x - pl->dodgeDir.x * 0.4f * k, 0.4f, pl->pos.y - pl->dodgeDir.y * 0.4f * k);
+        glutSolidCube(0.6);
+        glPopMatrix();
+    }
+    glPopAttrib();
+
+    glPushMatrix();
+    glTranslatef(pl->pos.x, DODGE_PIVOT_Y, pl->pos.y);
+    glRotatef(roll, pl->dodgeDir.y, 0, -pl->dodgeDir.x);         /* cambalhota ao longo da direcao */
+    glTranslatef(-pl->pos.x, -DODGE_PIVOT_Y, -pl->pos.y);
+    if (elapsed < DODGE_IFRAMES) draw_character(pl, 0, 0.6f, 0.95f, 1.0f);   /* azul claro: invulneravel */
+    else                         draw_character(pl, 0, 1.0f, 0.2f, 0.6f);
+    glPopMatrix();
+}
+
 static void draw_player(void)
 {
     const Entity *pl = &g.player;
     if (pl->alive && pl->action == ACTION_EXECUTE && draw_execution(pl)) return;
+    if (pl->alive && pl->action == ACTION_DODGE) { draw_dodge(pl); return; }
     draw_character(pl, 0, 1.0f, 0.2f, 0.6f);
 }
 
@@ -733,6 +768,13 @@ static void draw_hud(void)
     snprintf(buf, sizeof buf, "Fase %d - %s   Inimigos: %d/%d", g.levelIndex + 1,
              level_name(g.levelIndex), enemies_alive(), g.enemyCount);
     draw_text(12, h - 52, 0.8f, 0.8f, 1.0f, buf);
+
+    if (pl->dodgeCooldown > 0)
+        snprintf(buf, sizeof buf, "Esquiva [E]: %.1f s", pl->dodgeCooldown);
+    else
+        snprintf(buf, sizeof buf, "Esquiva [E]: pronta");
+    if (pl->dodgeCooldown > 0) draw_text(12, h - 78, 0.6f, 0.6f, 0.6f, buf);
+    else                       draw_text(12, h - 78, 0.6f, 0.95f, 1.0f, buf);
 
     if (g.state == STATE_DEAD) {
         dim_screen(w, h);
