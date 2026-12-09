@@ -128,6 +128,9 @@ static void drop_pickup(Vec2 pos, WeaponType w, int ammo)
 
 int is_hittable(const Entity *e)
 {
+    /* i-frames da esquiva: so os primeiros DODGE_IFRAMES segundos da acao */
+    if (e->action == ACTION_DODGE && e->actionDuration - e->actionTimer < DODGE_IFRAMES)
+        return 0;
     return e->alive && e->state != AI_STUNNED && e->state != AI_DEAD;
 }
 
@@ -273,6 +276,7 @@ void weapon_throw(Entity *who, Vec2 target, int fromPlayer)
     b = new_bullet(fromPlayer, SHOT_THROWN, WEAPONS[who->weapon].thrownKills ? EFFECT_KILL : EFFECT_STUN,
                    who->pos, dir);
     if (!b) return;
+    audio_play(SND_THROW);
     b->end.x = who->pos.x + dir.x * len;
     b->end.y = who->pos.y + dir.y * len;
     b->vel.x = dir.x * THROW_SPEED;
