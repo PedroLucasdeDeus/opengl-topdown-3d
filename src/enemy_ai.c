@@ -44,7 +44,7 @@ static int walkable(const Level *lv, int tx, int ty)
 {
     if (tx < 0 || ty < 0 || tx >= lv->w || ty >= lv->h) return 0;
     return lv->tiles[ty][tx] != TILE_WALL && lv->tiles[ty][tx] != TILE_PROP &&
-           lv->tiles[ty][tx] != TILE_VOID;
+           lv->tiles[ty][tx] != TILE_VOID && lv->tiles[ty][tx] != TILE_WINDOW;
 }
 
 /* Menor caminho entre duas celulas andando nas 4 direcoes. Devolve quantos pontos escreveu

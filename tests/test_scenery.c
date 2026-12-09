@@ -4,7 +4,9 @@
  *   #@.:,~;=..R#     linha 1: um piso de cada tipo; R = inimigo de rifle em (10, 1)
  *   #..m.g....##     linha 2: m = mesa (baixa) em (3, 2); g = geladeira (alta) em (5, 2)
  *   #.........P#     linha 3: P = inimigo de pistola em (10, 3)
- *   #.T.S.....##     linha 4: T = taco em (2, 4) com rota ate (8, 4); S = escopeta em (4, 4) */
+ *   #.T.S.....##     linha 4: T = taco em (2, 4) com rota ate (8, 4); S = escopeta em (4, 4)
+ *
+ * No fim, fases pequenas escritas no proprio teste (load_text): erros de formato, vazio e janela. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -184,6 +186,48 @@ int main(void)
     CHECK(load_text("#@5F#\n") == 1);
     CHECK(g.pickupCount == 1 && g.pickups[0].weapon == WEAPON_KNIFE);
     CHECK(g.enemyCount == 1 && g.enemies[0].weapon == WEAPON_KNIFE);
+
+    /* ---------- janela (%): barra o movimento, deixa passar tiro, visao e arremesso ---------- */
+    CHECK(load_text("##########\n"
+                    "#@..%...T#\n"
+                    "##########\n") == 1);
+    CHECK(lv->tiles[1][4] == TILE_WINDOW);
+    CHECK(level_is_solid(lv, 4, 1) && !level_blocks_sight(lv, 4, 1));
+    CHECK(line_of_sight(lv, pt(1.5f, 1.5f), pt(8.5f, 1.5f)));             /* ve atraves */
+    CHECK(!line_clear(lv, pt(1.5f, 1.5f), pt(8.5f, 1.5f)));               /* nao passa andando */
+    CHECK(raycast_shot(lv, pt(1.5f, 1.5f), pt(1, 0), 20.0f).x > 8.9f);     /* bala vai ate a parede */
+    CHECK(close_to(raycast_level(lv, pt(1.5f, 1.5f), pt(1, 0), 20.0f).x, 4.0f, 0.01f));
+    CHECK(raycast_throw(lv, pt(1.5f, 1.5f), pt(1, 0), 20.0f).x > 8.9f);    /* arremesso passa */
+    CHECK(find_path(lv, pt(1.5f, 1.5f), pt(8.5f, 1.5f), path, PATH_MAX_LEN) == 0);   /* BFS nao atravessa */
+    {
+        Vec2 q = pt(4.5f, 1.5f);                                          /* empurrado para fora da janela */
+        resolve_circle_level(&q, 0.35f, lv);
+        CHECK(lv->tiles[(int)floorf(q.y)][(int)floorf(q.x)] != TILE_WINDOW);
+    }
+    /* arma arremessada atravessa a janela e cai do outro lado (o inimigo esta fora da reta) */
+    CHECK(load_text("##########\n"
+                    "#@..%....#\n"
+                    "#.......T#\n"
+                    "##########\n") == 1);
+    memset(g.bullets, 0, sizeof g.bullets);
+    g.pickupCount = 0;
+    g.player.pos = lv->playerSpawn; g.player.radius = 0.35f; g.player.alive = 1;
+    g.player.action = ACTION_NONE; g.player.weapon = WEAPON_BAT;
+    weapon_throw(&g.player, pt(8.5f, 1.5f), 1);
+    for (i = 0; i < 60; i++) bullets_update(0.05f);
+    CHECK(g.pickupCount == 1 && g.pickups[0].pos.x > 5.0f);
+    /* parede logo depois da janela: a arma nao pode parar dentro dela, volta para antes */
+    CHECK(load_text("#######\n"
+                    "#@..%##\n"
+                    "#....T#\n"
+                    "#######\n") == 1);
+    memset(g.bullets, 0, sizeof g.bullets);
+    g.pickupCount = 0;
+    g.player.pos = lv->playerSpawn; g.player.weapon = WEAPON_BAT;
+    weapon_throw(&g.player, pt(5.5f, 1.5f), 1);
+    for (i = 0; i < 60; i++) bullets_update(0.05f);
+    CHECK(g.pickupCount == 1 &&
+          lv->tiles[(int)floorf(g.pickups[0].pos.y)][(int)floorf(g.pickups[0].pos.x)] == TILE_FLOOR);
 
     if (failures == 0) printf("testes de cenario passaram\n");
     return failures != 0;

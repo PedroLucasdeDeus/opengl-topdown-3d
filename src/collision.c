@@ -64,9 +64,14 @@ void resolve_circle_level(Vec2 *pos, float r, const Level *lv)
 }
 
 /* Movel baixo barra o movimento mas nao a visao nem o tiro: 'sight' = 1 usa o criterio da
- * visao (level_blocks_sight), 0 usa o do movimento (level_is_solid). */
+ * visao (level_blocks_sight), 0 usa o do movimento (level_is_solid) e THROW_MODE o da arma
+ * arremessada: o do movimento, mas passando pela janela. */
+#define THROW_MODE 2
 static int blocked(const Level *lv, int tx, int ty, int sight)
 {
+    if (sight == THROW_MODE)
+        return level_is_solid(lv, tx, ty) && !(tx >= 0 && ty >= 0 && tx < lv->w && ty < lv->h &&
+                                               lv->tiles[ty][tx] == TILE_WINDOW);
     return sight ? level_blocks_sight(lv, tx, ty) : level_is_solid(lv, tx, ty);
 }
 
@@ -131,6 +136,7 @@ static Vec2 cast(const Level *lv, Vec2 a, Vec2 dir, float maxDist, int sight)
 
 Vec2 raycast_level(const Level *lv, Vec2 a, Vec2 dir, float maxDist) { return cast(lv, a, dir, maxDist, 0); }
 Vec2 raycast_shot(const Level *lv, Vec2 a, Vec2 dir, float maxDist)  { return cast(lv, a, dir, maxDist, 1); }
+Vec2 raycast_throw(const Level *lv, Vec2 a, Vec2 dir, float maxDist) { return cast(lv, a, dir, maxDist, THROW_MODE); }
 
 /* Retangulo girado x circulo (hitbox corpo a corpo x corpo da entidade).
  * Leva o centro do circulo para o sistema do retangulo (desfaz a rotacao): eixo "l" na
