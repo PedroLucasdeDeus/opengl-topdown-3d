@@ -1,17 +1,8 @@
-/* scenery.c - tabelas de pisos e moveis do cenario (bloco do Pedro A).
+/* scenery.c - tabelas de pisos e moveis do cenario.
  *
- * Cada fase e um arquivo de texto (formato no level.c). Aqui ficam os significados dos
- * caracteres de CENARIO:
- *   pisos  : . : , ~ ; =     (qualquer celula andavel tem um piso; o padrao e '.')
- *   moveis : letras minusculas, uma por tipo (mesa, balcao, sofa, cama, geladeira...)
- *
- * Para acrescentar um piso ou um movel: uma linha na tabela abaixo e pronto (o caractere
- * so nao pode repetir outro: pisos e moveis nao usam # + @ 1-4 nem as letras T P S R dos
- * inimigos). O piso e desenhado com a textura .tga do campo 'texture' (clara, multiplicada
- * pelas cores A e B da linha) e o movel com o .obj do campo 'model'; sem eles, so cor e caixa.
- *
- * Movel BAIXO ('tall' = 0): bloqueia o movimento, mas tiro e visao passam por cima.
- * Movel ALTO  ('tall' = 1): bloqueia tudo, como uma parede.
+ * Uma linha por tipo; o caractere de cada um e o do arquivo da fase (nao pode repetir os de
+ * level.c). Movel baixo (tall = 0) bloqueia o movimento, mas tiro e visao passam por cima;
+ * alto (tall = 1) bloqueia tudo. Sem texture ou model, o desenho usa so cor e caixa.
  */
 #include <stddef.h>
 #include "game.h"

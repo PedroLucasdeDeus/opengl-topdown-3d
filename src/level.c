@@ -1,28 +1,9 @@
-/* level.c - leitura da fase a partir de arquivo texto (bloco do Pedro A).
+/* level.c - leitura da fase a partir de um arquivo texto.
  *
- * Formato do arquivo: o mapa, uma linha "---" e (opcional) as rotas de patrulha.
- *
- *   Estrutura   #  parede      +  porta      @  jogador
- *               %  janela: barra o movimento como parede, mas tiro, visao e arma arremessada
- *                  passam (como por cima de um movel baixo); emenda com as paredes vizinhas
- *               espaco = vazio (fora do mapa): para fases que nao sao retangulares. Bloqueia
- *               o movimento e o arremesso, mas tiro e visao passam (por cima do patio, de um
- *               predio a outro); nao e desenhado; o fim de uma linha mais curta tambem vira
- *               vazio. Fora da grade (alem da maior linha) tudo para.
- *   Armas       1 2 3 4 5  arma no chao (taco / pistola / escopeta / rifle / faca)
- *   Inimigos    T P S R F  inimigo armado com taco / pistola / escopeta / rifle / faca
- *               (sem limite alem de MAX_ENEMIES; a arma aparece no proprio mapa)
- *   Pisos       . : , ~ ; =  piso da celula (liso, madeira, azulejo, carpete, xadrez, pista).
- *               Nas celulas de @, porta, arma, inimigo e movel, o piso e o da vizinha.
- *   Moveis      letras minusculas (m mesa, b balcao, s sofa, ...); a lista completa, o que
- *               bloqueia cada um e como por textura/modelo estao no scenery.c
- *
- *   Abaixo de "---", uma linha por inimigo que patrulha (sem rota, ele fica de guarda):
- *       rota X Y -> X2 Y2     X Y = celula do inimigo, X2 Y2 = celula do destino
- *   (colunas e linhas contadas a partir de 0, como no editor: coluna = X, linha = Y).
- *
- * Erro no arquivo (caractere desconhecido, rota sem inimigo, mais inimigos que o limite,
- * fase sem jogador) faz level_load devolver 0 e dizer a linha no stderr.
+ * Formato: o mapa, uma linha "---" e as rotas de patrulha ("rota X Y -> X2 Y2", contadas de 0).
+ * Caracteres: # parede, + porta, % janela, @ jogador, espaco = vazio, 1-5 arma no chao, T P S R F
+ * inimigo armado, pisos (. : , ~ ; =) e moveis (letras minusculas, tabelas do scenery.c).
+ * Erro no arquivo faz level_load devolver 0 e dizer a linha no stderr.
  */
 #include <stdio.h>
 #include <string.h>
@@ -74,7 +55,7 @@ static int weapon_ammo(WeaponType w)
     return 0;
 }
 
-/* T P S R: taco, pistola, escopeta, rifle. -1 = o caractere nao e inimigo. */
+/* T P S R F: inimigo com taco, pistola, escopeta, rifle ou faca. 0 = o caractere nao e inimigo. */
 static int enemy_weapon(char c, WeaponType *w)
 {
     switch (c) {
@@ -126,12 +107,9 @@ static Door *door_at(Level *lv, int tx, int ty)
     return NULL;
 }
 
-/* Porta horizontal = parede dos lados esquerdo e direito (atravessa-se em y).
- * Duas portas seguidas na mesma direcao ("++", ou uma em cima da outra) formam uma porta
- * dupla: a segunda e espelhada (dobradica na ponta de fora), entao as folhas abrem em
- * direcoes opostas, cada uma para o seu lado, como uma porta de saloon. Com mais de duas
- * seguidas, os pares se repetem (1a normal, 2a espelhada, 3a normal...). As portas estao
- * na ordem de leitura (linha a linha), entao a de cima/esquerda ja foi decidida. */
+/* Define a orientacao de cada porta (horizontal = parede dos lados esquerdo e direito) e
+ * espelha a segunda de duas portas seguidas, para as folhas abrirem em sentidos opostos,
+ * como um saloon. As portas estao em ordem de leitura, entao a anterior ja foi decidida. */
 static void orient_doors(Level *lv)
 {
     int i;

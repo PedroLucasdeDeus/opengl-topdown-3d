@@ -1,18 +1,7 @@
-/* audio.c - sons e musica (miniaudio, third_party/miniaudio).
- *
- * O resto do jogo so conhece audio_play(SND_...) e audio_music(on): a miniaudio fica toda aqui.
- * Os sons sao globais: qualquer entidade toca, com o mesmo volume em qualquer lugar do mapa.
- *
- * PARA ADICIONAR UM SOM:
- *   1. acrescente o nome no enum SoundId do game.h (antes de SND_COUNT);
- *   2. acrescente uma linha na tabela SOUNDS abaixo (arquivo e volume);
- *   3. chame audio_play(SND_NOVO) onde ele deve tocar.
- *
- * VOLUME: MASTER_VOLUME (tudo), MUSIC_VOLUME (musica), SFX_VOLUME (efeitos) e o volume de
- * cada linha da tabela. Todos vao de 0 (mudo) a 1 (volume do arquivo).
- *
- * Se nao houver dispositivo de som ou faltar um arquivo, o jogo segue em silencio
- * (avisa no console) e as funcoes viram nada.
+/* audio.c - sons e musica, com a miniaudio (third_party/miniaudio).
+ * O resto do jogo so usa audio_play e audio_music. Os sons sao globais (mesmo volume em
+ * qualquer lugar). Para um som novo: um nome no enum SoundId e uma linha na tabela SOUNDS.
+ * Sem dispositivo de som ou sem o arquivo, o jogo segue mudo.
  */
 #include <stdio.h>
 #include "miniaudio.h"

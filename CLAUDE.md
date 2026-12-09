@@ -94,6 +94,7 @@
 - Ao usar uma sigla nova, escrever o significado por extenso.
 - Explicar as decisões de código: cada Pedro precisa conseguir defender tudo na apresentação individual.
 - Sempre que o usuário der uma instrução nova de como trabalhar, registrar aqui no CLAUDE.md.
+- Comentários no código (pedido do Pedro Lucas, 09/12): cabeçalho de arquivo curto, de 2 a 6 linhas, no estilo do `collision.c` (o que o módulo faz, sem histórico nem divisão de trabalho); cada função com um comentário curto que diga o que ela faz e o porquê não óbvio; sem nomes dos integrantes, "Pedro A/B", datas, pedidos de pessoas nem frases que soem como instruções de prompt.
 
 ## Modelos (Claude Code)
 - Planejar com o Opus; implementar com o Sonnet.

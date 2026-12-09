@@ -1,16 +1,9 @@
-/*
- * game.h - contratos compartilhados entre os dois blocos do projeto.
+/* game.h - tipos, constantes e funcoes compartilhados entre os modulos.
  *
- * Pedro A (Mundo e Visual): main.c, level.c, render.c, scenery.c
- * Pedro B (Gameplay e IA):  player.c, weapon.c, door.c, enemy_ai.c, collision.c, progress.c
- *
- * Convencoes:
- *  - O jogo acontece no plano do chao: Vec2.x = X do OpenGL, Vec2.y = Z do OpenGL.
- *    O Y do OpenGL (altura) so e usado pelo render.c.
- *  - Cada celula da grade mede 1.0. A celula (tx, ty) tem centro em (tx + 0.5, ty + 0.5).
- *  - Angulos em radianos, 0 aponta para +x, calculados com atan2f.
- *  - Estado global unico (Game g), porque os callbacks do GLUT nao recebem parametros extras.
- *  - Vetores de tamanho fixo, sem malloc. Elemento morto = alive 0.
+ * Convencoes: o jogo acontece no plano do chao (Vec2.x = X do OpenGL, Vec2.y = Z; a altura
+ * so existe no render.c); a celula (tx, ty) mede 1.0 e tem centro em (tx + 0.5, ty + 0.5);
+ * angulos em radianos, 0 aponta para +x; estado global unico (Game g), porque os callbacks
+ * do GLUT nao recebem parametros; vetores de tamanho fixo, sem malloc (morto = alive 0).
  */
 #ifndef GAME_H
 #define GAME_H
@@ -66,21 +59,18 @@
 typedef struct { float x, y; } Vec2;
 
 /* ---------- Fase ---------- */
-/* PROP = movel; VOID = fora do mapa (espaco no arquivo): bloqueia tudo e nao e desenhado */
-/* TILE_WINDOW: janela (%). Barra o movimento como parede, mas tiro, visao e arma arremessada
- * passam (como por cima de um movel baixo); desenhada como parede baixa + vidro. */
+/* PROP = movel; VOID = fora do mapa (espaco no arquivo): barra o movimento e o arremesso,
+ * mas tiro e visao passam; WINDOW = barra o movimento, mas tiro, visao e arremesso passam. */
 typedef enum { TILE_FLOOR, TILE_WALL, TILE_DOOR, TILE_PROP, TILE_VOID, TILE_WINDOW } TileType;
 
 /* ---------- Cenario: pisos e moveis (tabelas no scenery.c) ----------
- * O piso de cada celula e o movel que esta nela vem do arquivo da fase (um caractere cada).
- * Por enquanto o desenho e so cor e caixa; textura e modelo .OBJ entram preenchendo os
- * campos 'texture' e 'model' das tabelas, sem mexer no formato nem na logica. */
+ * O piso e o movel de cada celula vem do arquivo da fase (um caractere cada). */
 typedef struct {
     char        glyph;            /* caractere no arquivo da fase */
     const char *name;
-    float       colorA[3];        /* o piso e um xadrez de duas cores (cor de teste da textura) */
+    float       colorA[3];        /* o piso e um xadrez de duas cores, que tingem a textura */
     float       colorB[3];
-    const char *texture;          /* futuro: arquivo da textura (NULL = so cor) */
+    const char *texture;          /* arquivo .tga (NULL = so cor) */
 } FloorInfo;
 
 typedef struct {
@@ -88,7 +78,7 @@ typedef struct {
     const char *name;
     int         tall;             /* 1 = alto: bloqueia movimento, tiros e visao como parede;
                                      0 = baixo: so bloqueia o movimento (tiro e visao passam) */
-    float       height;           /* altura da caixa de teste */
+    float       height;           /* altura da caixa (usada sem modelo) */
     float       size;             /* lado da base da caixa, ate 1.0 (a celula) */
     float       color[3];
     const char *model;            /* arquivo .obj (NULL = caixa de cor) */
@@ -217,11 +207,11 @@ typedef enum {
     SND_COUNT = SND_THROW + 1
 } SoundId;
 
-/* ---------- Modo dificil (H no menu liga/desliga; g.hardMode) ---------- */
-#define HARD_REACT_MULT   0.9f    /* tempo de reacao dos inimigos*/
+/* ---------- Modo dificil (tecla H no menu; g.hardMode) ----------
+ * O jogador tambem pega toda arma com metade da municao (player.c). */
+#define HARD_REACT_MULT   0.9f    /* tempo de reacao dos inimigos */
 #define HARD_RANGE_MULT   1.2f    /* alcance da visao e distancia de tiro dos inimigos */
 #define HARD_AIM_SPREAD   4.0f    /* erro de mira dos inimigos, em graus (+-) */
-                                  /* + o jogador pega a arma com metade da municao (player.c) */
 
 /* ---------- Jogo ---------- */
 typedef enum { STATE_MENU, STATE_PLAYING, STATE_DEAD, STATE_LEVEL_CLEAR, STATE_WIN,
@@ -260,7 +250,6 @@ typedef struct {
     int       optCapture;      /* 1 = o menu de opcoes espera a nova tecla da acao em optSel */
     GameState optionsReturn;   /* para onde o menu de opcoes volta (menu inicial ou pausa) */
 
-    int       modifier;        /* gancho da mecanica criativa (0 = nenhuma) */
     int       showShotLines;   /* desenha a reta de cada tiro (tecla T liga/desliga) */
     int       hardMode;        /* modo dificil (H no menu); vale ate desligar */
 
@@ -310,16 +299,16 @@ void ui_menu(void);                     /* menu de selecao de fase */
 void ui_options(void);                  /* menu de opcoes em tela cheia (vindo do menu inicial) */
 int  ui_ready(void);                    /* 1 se o spritesheet carregou (senao o cursor do sistema fica visivel) */
 
-/* ---------- audio.c (A): sons globais e musica ---------- */
+/* ---------- audio.c: sons globais e musica ---------- */
 int  audio_init(void);                  /* 1 = ok; sem dispositivo de som o jogo segue mudo */
 void audio_shutdown(void);
 void audio_play(SoundId id);            /* toca um efeito (varios podem se sobrepor) */
 void audio_music(int on);               /* liga/pausa a musica; religada, continua de onde parou */
 
-/* ---------- main.c (A) ---------- */
+/* ---------- main.c ---------- */
 void update(float dt);                  /* chama os updates abaixo conforme g.state */
 
-/* ---------- progress.c (B): lista de fases, menu e transicoes de estado ---------- */
+/* ---------- progress.c: lista de fases, menu e transicoes de estado ---------- */
 int  level_count(void);                 /* quantas fases existem (tabela LEVELS no progress.c) */
 const char *level_name(int index);
 void game_start_level(int index);       /* carrega a fase; a pontuacao volta a g.levelStartScore */
@@ -328,18 +317,18 @@ void progress_key(unsigned char key);   /* teclas do menu, da pausa e das telas 
 int  progress_escape(void);             /* Esc conforme o estado; 1 = sair do jogo (so no menu inicial) */
 int  enemies_alive(void);
 
-/* ---------- level.c (A) ---------- */
+/* ---------- level.c ---------- */
 int  level_load(Level *lv, const char *path);  /* 1 = ok; tambem cria inimigos e itens em g */
 int  level_is_solid(const Level *lv, int tx, int ty);       /* bloqueia o movimento (parede, porta fechada, movel) */
 int  level_blocks_sight(const Level *lv, int tx, int ty);   /* bloqueia tiro e visao (nao: movel baixo, janela, vazio) */
 Vec2 tile_center(int tx, int ty);
 
-/* ---------- texture.c (A): leitor de TGA, sem OpenGL (a textura e criada no render.c) ---------- */
+/* ---------- texture.c: leitor de TGA, sem OpenGL (a textura e criada no render.c) ---------- */
 #define TEX_MAX_SIDE 512
 typedef struct { int w, h; unsigned char *rgba; } TexImage;   /* rgba: buffer interno, vale ate a proxima chamada */
 int tga_load(const char *path, TexImage *out);                /* 1 = ok (TGA tipo 2, 24 ou 32 bits) */
 
-/* ---------- model.c (A): leitor de .obj, sem OpenGL (a display list e criada no render.c) ---------- */
+/* ---------- model.c: leitor de .obj, sem OpenGL (a display list e criada no render.c) ---------- */
 #define MODEL_MAX_TRIS 4096
 typedef struct {
     int   tris;
@@ -352,7 +341,7 @@ typedef struct {
 } ModelData;
 int model_parse(const char *path, ModelData *out);   /* 1 = ok; 0 = arquivo ausente ou invalido */
 
-/* ---------- scenery.c (A): tabelas de pisos e moveis ---------- */
+/* ---------- scenery.c: tabelas de pisos e moveis ---------- */
 int  floor_count(void);
 const FloorInfo *floor_info(int kind);
 int  floor_from_glyph(char c);          /* indice do piso, ou -1 se o caractere nao e piso */
@@ -360,18 +349,18 @@ int  prop_count(void);
 const PropInfo *prop_info(int kind);
 int  prop_from_glyph(char c);           /* indice do movel, ou -1 se o caractere nao e movel */
 
-/* ---------- render.c (A) ---------- */
+/* ---------- render.c ---------- */
 void render_init(void);
 void render(void);
 Vec2 screen_to_world(int mx, int my);   /* gluUnProject no plano do chao */
 
-/* ---------- player.c (B) ---------- */
+/* ---------- player.c ---------- */
 void player_update(float dt);           /* movimento, mira, ataque, troca (botao direito), execucao (espaco) */
 
-/* ---------- door.c (B) ---------- */
+/* ---------- door.c ---------- */
 void doors_update(float dt);            /* empurrar abre, o giro atordoa, fecha sozinha */
 
-/* ---------- weapon.c (B) ---------- */
+/* ---------- weapon.c ---------- */
 void bullets_update(float dt);          /* move balas e armas arremessadas, aplica acertos */
 void weapon_attack(Entity *who, Vec2 target, int fromPlayer);  /* atira ou bate com a arma atual */
 void weapon_throw(Entity *who, Vec2 target, int fromPlayer);   /* arremessa a arma atual (punho nao) */
@@ -385,13 +374,13 @@ void entity_stun(Entity *e);
 void entity_kill(Entity *e);
 void stun_update(Entity *e, float dt);  /* conta o atordoamento; a IA chama em AI_STUNNED */
 
-/* ---------- enemy_ai.c (B) ---------- */
+/* ---------- enemy_ai.c ---------- */
 void enemies_update(float dt);
 void make_noise(Vec2 pos);              /* alerta quem tem pos dentro do circulo de audicao */
 int  can_see(const Entity *e, Vec2 target);    /* circulo de visao + line_of_sight */
 int  find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen); /* BFS; retorna o tamanho */
 
-/* ---------- collision.c (B) ---------- */
+/* ---------- collision.c ---------- */
 int  circle_vs_circle(Vec2 a, float ra, Vec2 b, float rb);
 void resolve_circle_level(Vec2 *pos, float r, const Level *lv);  /* empurra para fora das paredes */
 int  line_of_sight(const Level *lv, Vec2 a, Vec2 b);             /* 1 = nada barra a VISAO (movel baixo nao barra) */

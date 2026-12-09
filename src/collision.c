@@ -1,4 +1,4 @@
-/* collision.c - colisoes (bloco do Pedro B).
+/* collision.c - colisoes.
  *
  * Tres ferramentas:
  *  - circulo x circulo: corpos, visao e audicao dos inimigos;
