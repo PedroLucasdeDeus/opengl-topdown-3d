@@ -314,6 +314,7 @@ int  melee_would_hit(const Entity *who, Vec2 target, const Entity *victim); /* g
 int  weapon_is_ranged(WeaponType w);    /* arma de fogo (pistola, escopeta, rifle) */
 void drop_weapon(Entity *e);            /* larga a arma atual no chao, com a municao que sobrou */
 float weapon_execute_time(WeaponType w); /* duracao da execucao com a arma na mao */
+float weapon_cooldown(WeaponType w);     /* tempo entre ataques (o render anima o golpe por ele) */
 int  is_hittable(const Entity *e);      /* vivo e de pe: derrubado so morre por execucao */
 void entity_stun(Entity *e);
 void entity_kill(Entity *e);

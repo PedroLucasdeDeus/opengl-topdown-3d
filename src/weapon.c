@@ -57,6 +57,7 @@ static const WeaponInfo WEAPONS[WEAPON_COUNT] = {
 };
 
 float weapon_execute_time(WeaponType w) { return WEAPONS[w].execute; }
+float weapon_cooldown(WeaponType w)     { return WEAPONS[w].cooldown; }
 
 int weapon_is_ranged(WeaponType w) { return WEAPONS[w].pellets > 0; }
 static int is_melee(WeaponType w)  { return !weapon_is_ranged(w); }
