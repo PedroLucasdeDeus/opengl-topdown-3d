@@ -1,4 +1,4 @@
-/* model.c - leitor de modelos .obj, sem OpenGL.
+/* model.c - leitor (parser) de modelos .obj, sem OpenGL.
  *
  * Aceita v, vn, vt, f (com mais de 3 pontos vira leque de triangulos), usemtl e mtllib
  * (newmtl, Kd e map_Kd). Cada modelo vira uma lista de triangulos; o render.c a guarda em
@@ -14,12 +14,14 @@
 
 typedef struct { char name[40]; float kd[3]; char map[96]; } Material;
 
+/* Tabelas do arquivo sendo lido: no .obj as faces apontam para vertices, normais e uv por indice
+ * (a partir de 1), entao tudo e guardado antes e depois copiado triangulo a triangulo para o ModelData. */
 static float    verts[MAX_VERTS][3];
 static float    norms[MAX_VERTS][3];
 static float    uvs[MAX_VERTS][2];
 static Material mats[MAX_MATS];
 
-/* Troca as barras do caminho: pega a pasta do .obj para achar o .mtl ao lado. */
+/* Copia para 'out' a pasta do caminho (ate a ultima barra, '/' ou '\\'), para achar o .mtl e a textura ao lado. */
 static void dir_of(const char *path, char *out, int n)
 {
     const char *s = strrchr(path, '/');
@@ -32,6 +34,8 @@ static void dir_of(const char *path, char *out, int n)
     out[len] = '\0';
 }
 
+/* Le o .mtl: para cada material, a cor chapada (Kd) e o arquivo de textura (map_Kd, relativo a pasta do
+ * .obj). Devolve quantos materiais leu; sem Kd, a cor padrao e cinza 0.7. */
 static int load_mtl(const char *path, const char *dir, Material *m, int max)
 {
     FILE *f = fopen(path, "r");
@@ -55,7 +59,8 @@ static int load_mtl(const char *path, const char *dir, Material *m, int max)
     return n;
 }
 
-/* Le "a", "a/b", "a//c" ou "a/b/c"; devolve o indice do vertice (a) e da normal (c, ou 0). */
+/* Le um ponto de face: "v", "v/vt", "v//vn" ou "v/vt/vn" (indices a partir de 1; 0 = ausente).
+ * Devolve onde parou, para ler o proximo ponto da mesma linha. */
 static const char *face_index(const char *s, int *vi, int *ti, int *ni)
 {
     char *end;
@@ -70,6 +75,9 @@ static const char *face_index(const char *s, int *vi, int *ti, int *ni)
     return end;
 }
 
+/* Le o .obj para 'out'. nv, nn, nt, nm = quantos vertices, normais, uv e materiais ja lidos;
+ * cur = material em uso (usemtl), -1 = nenhum. min e max formam a caixa que envolve o modelo (o render.c a
+ * usa para escalar e posicionar). */
 int model_parse(const char *path, ModelData *out)
 {
     FILE *f = fopen(path, "r");
@@ -113,7 +121,7 @@ int model_parse(const char *path, ModelData *out)
             sscanf(line + 3, "%f %f %f", &norms[nn][0], &norms[nn][1], &norms[nn][2]);
             nn++;
         } else if (strncmp(line, "f ", 2) == 0) {
-            int vi[32], ti[32], ni[32], k = 0;
+            int vi[32], ti[32], ni[32], k = 0;     /* indices de vertice, uv e normal dos k pontos da face */
             const char *s = line + 2;
             while (k < 32) {
                 while (*s == ' ' || *s == '\t') s++;
@@ -121,16 +129,17 @@ int model_parse(const char *path, ModelData *out)
                 s = face_index(s, &vi[k], &ti[k], &ni[k]);
                 k++;
             }
-            for (i = 1; i + 1 < k; i++) {                 /* leque: 0,i,i+1 */
+            for (i = 1; i + 1 < k; i++) {                 /* triangulariza: face de k pontos = leque 0,i,i+1 */
                 int idx[3] = { 0, i, i + 1 }, c;
                 if (out->tris >= MODEL_MAX_TRIS) { fclose(f); return 0; }
                 for (c = 0; c < 3; c++) {
+                    /* a, b, u = vertice, normal e uv; o .obj conta de 1, o C de 0 */
                     int a = vi[idx[c]] - 1, b = ni[idx[c]] - 1, u = ti[idx[c]] - 1;
                     if (a < 0 || a >= nv) { fclose(f); return 0; }
                     memcpy(&out->pos[out->tris][c * 3], verts[a], sizeof verts[a]);
                     if (u >= 0 && u < nt) { out->uv[out->tris][c * 2] = uvs[u][0]; out->uv[out->tris][c * 2 + 1] = uvs[u][1]; }
                     if (b >= 0 && b < nn) memcpy(&out->nor[out->tris][c * 3], norms[b], sizeof norms[b]);
-                    else { out->nor[out->tris][c * 3] = 0; out->nor[out->tris][c * 3 + 1] = 1; out->nor[out->tris][c * 3 + 2] = 0; }
+                    else { out->nor[out->tris][c * 3] = 0;   /* sem normal: aponta para cima */ out->nor[out->tris][c * 3 + 1] = 1; out->nor[out->tris][c * 3 + 2] = 0; }
                 }
                 if (cur >= 0 && mats[cur].map[0] && !out->texture[0])
                     snprintf(out->texture, sizeof out->texture, "%s", mats[cur].map);   /* um .tga por modelo */

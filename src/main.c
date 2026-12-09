@@ -1,4 +1,6 @@
-/* main.c - janela GLUT, laco do jogo (temporizador de 16 ms) e entrada. */
+/* main.c - janela GLUT, laco do jogo (game loop) e entrada.
+ * O GLUT chama as funcoes de callback registradas no main(); o laco e um temporizador
+ * (glutTimerFunc) que se reagenda a cada quadro de ~16 ms. O estado fica em Game g (estado global). */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,14 +9,16 @@
 
 #define WINDOW_W 1024
 #define WINDOW_H 768
-#define FRAME_MS 16          /* ~60 quadros por segundo */
+#define FRAME_MS 16          /* intervalo do temporizador em ms: ~60 quadros por segundo */
 #define MAX_DT   0.05f       /* evita saltos grandes se a janela travar */
 #define SETTINGS_FILE "config.txt"   /* teclas e acessibilidade (settings.c); fica ao lado do jogo */
 
-Game g;
+Game g;                      /* estado global unico: os callbacks do GLUT nao recebem parametros */
 
 static int lastTime = 0;
 
+/* Um passo da simulacao; dt e o passo de tempo (em segundos) desde o quadro anterior. So a fase em
+ * andamento (STATE_PLAYING) avanca; nos outros estados do jogo (menu, pausa...) o mundo fica congelado. */
 void update(float dt)
 {
     g.time += dt;
@@ -38,10 +42,11 @@ static unsigned char shotBuf[2560 * 1600 * 4];
 
 static void on_mouse_move(int x, int y);
 
+/* Le o quadro desenhado e grava em TGA (cabecalho de 18 bytes + pixels BGRA sem compressao). */
 static void save_shot(const char *path)
 {
     int w = glutGet(GLUT_WINDOW_WIDTH), h = glutGet(GLUT_WINDOW_HEIGHT), i;
-    unsigned char head[18] = { 0 };
+    unsigned char head[18] = { 0 };     /* cabecalho do TGA */
     FILE *f;
 
     if ((size_t)w * (size_t)h * 4 > sizeof shotBuf) return;
@@ -50,6 +55,8 @@ static void save_shot(const char *path)
     glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, shotBuf);
     f = fopen(path, "wb");
     if (!f) return;
+    /* byte 2 = tipo 2 (cor verdadeira, sem compressao); 12-15 = largura e altura (16 bits, little-endian);
+     * 16 = bits por pixel; 17 = 8 bits de alfa, origem embaixo a esquerda */
     head[2] = 2; head[12] = (unsigned char)(w & 255); head[13] = (unsigned char)(w >> 8);
     head[14] = (unsigned char)(h & 255); head[15] = (unsigned char)(h >> 8); head[16] = 32; head[17] = 8;
     fwrite(head, 1, 18, f);
@@ -61,6 +68,7 @@ static void save_shot(const char *path)
     fclose(f);
 }
 
+/* Municao cheia de cada arma, para a opcao --arma da captura de tela (0 = arma sem municao). */
 static int weapon_full_ammo(WeaponType w)
 {
     return w == WEAPON_PISTOL ? PISTOL_AMMO : w == WEAPON_SHOTGUN ? SHOTGUN_AMMO : w == WEAPON_RIFLE ? RIFLE_AMMO : 0;
@@ -93,6 +101,7 @@ static void parse_shot_args(int argc, char **argv)
 
 /* ---------- callbacks do GLUT ---------- */
 
+/* Callback de desenho: o GLUT chama a cada glutPostRedisplay. Com --shot, conta os quadros e salva. */
 static void on_display(void)
 {
     render();
@@ -104,12 +113,15 @@ static void on_display(void)
     glutSwapBuffers();
 }
 
+/* Callback de redimensionamento: a area de desenho (viewport) passa a ocupar a janela inteira. */
 static void on_reshape(int w, int h)
 {
     if (h == 0) h = 1;
     glViewport(0, 0, w, h);
 }
 
+/* Callback do temporizador: e o laco do jogo. Mede o dt real em ms desde o quadro anterior (limitado a
+ * MAX_DT), roda update(), pede o redesenho e se reagenda; sem isso o laco pararia. */
 static void on_timer(int value)
 {
     (void)value;
@@ -144,6 +156,7 @@ static void key_pressed(unsigned char key)
     if (key == 't') g.showShotLines = !g.showShotLines;   /* so no quadro em que a tecla desce */
 }
 
+/* Callbacks de teclado: letras maiusculas viram minusculas (Caps Lock ligado nao quebra o WASD). */
 static void on_key_down(unsigned char key, int x, int y)
 {
     (void)x; (void)y;
@@ -165,6 +178,7 @@ static int special_code(int k)
            k == GLUT_KEY_LEFT ? KEY_LEFT : k == GLUT_KEY_RIGHT ? KEY_RIGHT : 0;
 }
 
+/* Teclas especiais do GLUT (setas, Shift): nao chegam pelo callback de teclado comum. */
 static void on_special_down(int k, int x, int y)
 {
     (void)x; (void)y;
@@ -179,6 +193,7 @@ static void on_special_up(int k, int x, int y)
     if (special_code(k)) g.input.keys[special_code(k)] = 0;
 }
 
+/* Callback de movimento do mouse (com ou sem botao): guarda o pixel e o ponto do chao sob ele (mira). */
 static void on_mouse_move(int x, int y)
 {
     g.input.mouseX = x;
@@ -186,6 +201,7 @@ static void on_mouse_move(int x, int y)
     g.input.mouseWorld = screen_to_world(x, y);
 }
 
+/* Callback de botao do mouse: esquerdo atira/bate, direito arremessa a arma (lidos em player_update). */
 static void on_mouse_button(int button, int state, int x, int y)
 {
     int down = (state == GLUT_DOWN);
@@ -194,6 +210,8 @@ static void on_mouse_button(int button, int state, int x, int y)
     on_mouse_move(x, y);
 }
 
+/* Cria a janela (duplo buffer, cores RGB e z-buffer), registra os callbacks e entrega o controle ao
+ * glutMainLoop, que so retorna ao sair. */
 int main(int argc, char **argv)
 {
     glutInit(&argc, argv);
@@ -222,7 +240,7 @@ int main(int argc, char **argv)
     glutKeyboardUpFunc(on_key_up);
     glutSpecialFunc(on_special_down);
     glutSpecialUpFunc(on_special_up);
-    glutIgnoreKeyRepeat(1);
+    glutIgnoreKeyRepeat(1);               /* manter a tecla apertada nao gera apertos repetidos */
     glutMouseFunc(on_mouse_button);
     glutMotionFunc(on_mouse_move);
     glutPassiveMotionFunc(on_mouse_move);

@@ -9,16 +9,18 @@
 #include <string.h>
 #include "game.h"
 
+/* Velocidades em celulas por segundo (o jogador anda a 4.5); tempos em segundos; distancias em celulas. */
 #define PATROL_SPEED   2.4f
 #define CHASE_SPEED    4.2f
 #define LOST_TIME      3.0f    /* persegue por tanto tempo depois de perder o jogador de vista */
 #define REACT_TIME     0.35f   /* tempo de reacao antes do primeiro golpe/tiro */
 #define RANGED_RANGE   11.0f    /* distancia para parar e atirar */
-#define ATTACK_SLACK   1.0f    /* folga para sair de ATTACK (evita ficar trocando de estado) */
+#define ATTACK_SLACK   1.0f    /* histerese: sai de ATTACK so com o jogador 1 celula alem do alcance de entrada */
 #define REPATH_TIME    0.5f    /* intervalo para recalcular o caminho */
 #define ARRIVE_DIST    0.2f    /* a que distancia do alvo conta como "chegou" */
-#define WAYPOINT_DIST  0.12f
+#define WAYPOINT_DIST  0.12f   /* a que distancia do ponto do caminho passa para o ponto seguinte */
 
+/* Distancia euclidiana entre dois pontos do plano. */
 static float dist(Vec2 a, Vec2 b)
 {
     float dx = b.x - a.x, dy = b.y - a.y;
@@ -38,12 +40,16 @@ static int walkable(const Level *lv, int tx, int ty)
            lv->tiles[ty][tx] != TILE_VOID && lv->tiles[ty][tx] != TILE_WINDOW;
 }
 
-/* Menor caminho entre duas celulas andando nas 4 direcoes. Devolve quantos pontos escreveu
+/* Busca em largura (BFS, breadth-first search): menor caminho entre duas celulas andando nas
+ * 4 direcoes. Devolve quantos pontos escreveu
  * em out: o centro de cada celula do caminho (sem a celula de partida) e, no ultimo, o
  * ponto 'to' exato. Devolve 0 se nao ha caminho ou se ele nao cabe em maxLen.
  * Portas contam como caminho (ver walkable). */
 int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
 {
+    /* a grade vira um vetor 1D: indice = y * largura + x. parent[c] = de qual celula se chegou
+     * em c (-1 = ainda nao visitada, tambem serve de "visitado"); queue = fila da BFS.
+     * 'static' para nao estourar a pilha com tamanhos desse porte. */
     static int parent[LEVEL_MAX_W * LEVEL_MAX_H];
     static int queue[LEVEL_MAX_W * LEVEL_MAX_H];
     static const int DX[4] = { 1, -1, 0, 0 };
@@ -61,9 +67,10 @@ int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
     }
 
     for (i = 0; i < cells; i++) parent[i] = -1;
-    parent[sy * w + sx] = sy * w + sx;
+    parent[sy * w + sx] = sy * w + sx;      /* a partida e pai de si mesma */
     queue[tail++] = sy * w + sx;
 
+    /* expande a fila em ondas (head = proxima a sair, tail = onde entra); para ao alcancar o destino */
     while (head < tail && parent[ty * w + tx] < 0) {
         int c = queue[head++], cx = c % w, cy = c / w;
         for (i = 0; i < 4; i++) {
@@ -75,7 +82,8 @@ int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
     }
     if (parent[ty * w + tx] < 0) return 0;
 
-    /* conta os passos voltando do destino ate a partida, depois preenche de tras para frente */
+    /* reconstroi o caminho seguindo os pais: conta os passos voltando do destino ate a partida,
+     * depois preenche out de tras para frente */
     for (n = 0, cur = ty * w + tx; cur != sy * w + sx; cur = parent[cur]) n++;
     if (n > maxLen) return 0;
     for (i = n - 1, cur = ty * w + tx; i >= 0; i--, cur = parent[cur])
@@ -89,6 +97,7 @@ int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
 /* Modo dificil: visao e distancia de tiro maiores. */
 static float range_mult(void) { return g.hardMode ? HARD_RANGE_MULT : 1.0f; }
 
+/* Visao do inimigo: o alvo esta dentro do circulo de visao e ha linha de visada livre. */
 int can_see(const Entity *e, Vec2 target)
 {
     if (dist(e->pos, target) > e->visionRadius * range_mult()) return 0;
@@ -121,7 +130,8 @@ void make_noise(Vec2 pos)
 /* ---------- movimento ---------- */
 
 /* O corpo (circulo de raio r) passa em linha reta de a ate b? Testa o raio central e dois
- * raios deslocados de um raio para cada lado. */
+ * raios deslocados de um raio para cada lado (n = vetor perpendicular a a->b, de tamanho r),
+ * para o corpo nao raspar na quina de uma parede. */
 static int clear_path(Vec2 a, Vec2 b, float r)
 {
     Vec2 n, a1, b1, a2, b2;
@@ -135,7 +145,8 @@ static int clear_path(Vec2 a, Vec2 b, float r)
            line_clear(&g.level, a1, b1) && line_clear(&g.level, a2, b2);
 }
 
-/* Anda um passo em direcao a 'target' seguindo o caminho da BFS. Devolve 1 ao chegar. */
+/* Anda um passo em direcao a 'target' seguindo o caminho da BFS (path[], pathIndex = proximo
+ * ponto a alcancar). Devolve 1 ao chegar. */
 static int move_toward(Entity *e, Vec2 target, float speed, float dt)
 {
     Vec2 wp, d;
@@ -144,7 +155,8 @@ static int move_toward(Entity *e, Vec2 target, float speed, float dt)
 
     if (dist(e->pos, target) < ARRIVE_DIST) return 1;
 
-    /* recalcula o caminho de tempos em tempos, ou se o alvo andou */
+    /* recalcula o caminho de tempos em tempos, ou se o alvo andou (stale: o fim do caminho
+     * ficou longe do alvo atual), ou se o caminho acabou */
     e->repathTimer -= dt;
     stale = e->pathLen > 0 && dist(e->path[e->pathLen - 1], target) > 0.6f;
     if (e->repathTimer <= 0 || stale || (e->pathLen > 0 && e->pathIndex >= e->pathLen)) {
@@ -154,12 +166,13 @@ static int move_toward(Entity *e, Vec2 target, float speed, float dt)
     }
     if (e->pathLen == 0) return 0;                    /* sem caminho: espera */
 
-    /* corta caminho: pula para o ponto seguinte se o corpo passa direto ate ele */
+    /* atalho: a BFS anda celula a celula (em escada); pula para o ponto seguinte se o corpo passa direto
+     * ate ele, para o movimento ficar mais natural (diagonais) */
     while (e->pathIndex + 1 < e->pathLen &&
            clear_path(e->pos, e->path[e->pathIndex + 1], e->radius))
         e->pathIndex++;
 
-    wp = e->path[e->pathIndex];
+    wp = e->path[e->pathIndex];            /* wp = waypoint, o ponto do caminho que se persegue */
     if (dist(e->pos, wp) < WAYPOINT_DIST && ++e->pathIndex >= e->pathLen) return 1;
     wp = e->path[e->pathIndex];
 
@@ -167,11 +180,11 @@ static int move_toward(Entity *e, Vec2 target, float speed, float dt)
     d.y = wp.y - e->pos.y;
     len = sqrtf(d.x * d.x + d.y * d.y);
     if (len < 1e-4f) return 0;
-    step = speed * dt < len ? speed * dt : len;
+    step = speed * dt < len ? speed * dt : len;       /* nao passa do ponto */
     e->pos.x += d.x / len * step;
     e->pos.y += d.y / len * step;
-    e->angle = e->legsAngle = atan2f(d.y, d.x);
-    e->walkPhase += step;
+    e->angle = e->legsAngle = atan2f(d.y, d.x);     /* olha e anda para o mesmo lado */
+    e->walkPhase += step;                           /* anima as pernas pela distancia andada */
     resolve_circle_level(&e->pos, e->radius, &g.level);
     return 0;
 }
@@ -182,6 +195,7 @@ static int is_ranged(const Entity *e) { return weapon_is_ranged(e->weapon); }
 
 /* ---------- sem arma: buscar a mais proxima ---------- */
 
+/* Entra em AI_UNARMED: sem arma, vai buscar uma no chao. */
 static void set_unarmed(Entity *e)
 {
     e->state = AI_UNARMED;
@@ -212,6 +226,7 @@ static int nearest_pickup(const Entity *e)
     return best;
 }
 
+/* Estado AI_UNARMED: escolhe a arma de menor caminho, anda ate ela e pega; armado, volta a perseguir. */
 static void unarmed_update(Entity *e, float dt)
 {
     Pickup *p;
@@ -243,6 +258,11 @@ static int in_attack_range(const Entity *e, float d)
     return is_ranged(e) && d <= RANGED_RANGE * range_mult();
 }
 
+/* Um passo da maquina de estados finitos (FSM) do inimigo. Transicoes:
+ *   PATROL --viu/ouviu--> CHASE --atirador a alcance--> ATTACK (espera REACT_TIME e atira)
+ *   CHASE --LOST_TIME sem ver--> PATROL;  ATTACK --perdeu de vista ou longe--> CHASE
+ *   qualquer estado --atordoado--> STUNNED --levantou sem arma--> UNARMED --pegou arma--> CHASE
+ * O corpo a corpo nao passa por ATTACK: persegue e golpeia no instante em que acertaria. */
 static void enemy_update(Entity *e, float dt)
 {
     int sees;
@@ -262,7 +282,7 @@ static void enemy_update(Entity *e, float dt)
     if (e->weapon == WEAPON_NONE && e->state != AI_UNARMED) set_unarmed(e);
     if (e->state == AI_UNARMED) { unarmed_update(e, dt); return; }   /* desarmado nao ataca */
 
-    sees = g.player.alive && can_see(e, g.player.pos);
+    sees = g.player.alive && can_see(e, g.player.pos);   /* visao: circulo + linha de visada */
     d = dist(e->pos, g.player.pos);
 
     /* corpo a corpo: golpeia no instante em que o golpe acertaria (mesma hitbox do
@@ -311,7 +331,7 @@ static void enemy_update(Entity *e, float dt)
         if (!sees) { e->state = AI_CHASE; e->lostTimer = LOST_TIME; break; }
         e->lastSeen = g.player.pos;
         e->lostTimer = LOST_TIME;
-        /* sem municao virou punho (corpo a corpo), ou o jogador se afastou: volta a perseguir */
+        /* o jogador se afastou alem do alcance (com ATTACK_SLACK de folga): volta a perseguir */
         if (!in_attack_range(e, d - ATTACK_SLACK)) { e->state = AI_CHASE; break; }
         e->angle = atan2f(g.player.pos.y - e->pos.y, g.player.pos.x - e->pos.x);
         e->stateTimer -= dt;
@@ -323,6 +343,7 @@ static void enemy_update(Entity *e, float dt)
     }
 }
 
+/* Atualiza todos os inimigos, um por quadro. */
 void enemies_update(float dt)
 {
     int i;

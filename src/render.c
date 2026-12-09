@@ -24,10 +24,10 @@ void render_init(void)
     anim_init();                      /* modelos e animacoes dos personagens (glm) */
     ui_init();                        /* spritesheet da interface (ui.c) */
     glClearColor(0.05f, 0.04f, 0.09f, 1.0f);
-    glEnable(GL_DEPTH_TEST);          /* visibilidade: z-buffer */
+    glEnable(GL_DEPTH_TEST);          /* visibilidade: z-buffer (teste de profundidade) */
     glEnable(GL_CULL_FACE);           /* visibilidade: back-face culling */
     glCullFace(GL_BACK);
-    glShadeModel(GL_SMOOTH);
+    glShadeModel(GL_SMOOTH);          /* sombreamento suave (Gouraud): cor por vertice, interpolada no triangulo */
 
     glEnable(GL_LIGHTING);            /* luz do pipeline fixo: ambiente + difusa, calculada por vertice */
     glEnable(GL_LIGHT0);              /* principal (branca, sobre o jogador) */
@@ -40,7 +40,8 @@ void render_init(void)
     glLightModelfv(GL_LIGHT_MODEL_AMBIENT, ambient);
 }
 
-/* Projecao em perspectiva e posicao da camera; roda a cada quadro, antes de desenhar a cena. */
+/* Projecao em perspectiva (matriz projection) e posicao da camera (gluLookAt, na modelview); roda a
+ * cada quadro, antes de desenhar a cena. */
 static void set_camera(void)
 {
     int w = glutGet(GLUT_WINDOW_WIDTH), h = glutGet(GLUT_WINDOW_HEIGHT);
@@ -131,7 +132,7 @@ static void draw_floor(void)
     static const float U[4] = { 0, 0, 1, 1 }, V[4] = { 0, 1, 1, 0 };
     int x, z;
     GLuint bound = 0;                 /* textura ativa: so troca quando muda o tipo de piso */
-    glNormal3f(0, 1, 0);
+    glNormal3f(0, 1, 0);              /* piso plano: a normal aponta para cima em todas as celulas */
     for (z = 0; z < g.level.h; z++) {
         for (x = 0; x < g.level.w; x++) {
             const FloorInfo *fl;
@@ -152,7 +153,8 @@ static void draw_floor(void)
             /* hash de x e z (primos grandes + xor): numero 0..3 fixo por celula, sem sorteio a cada quadro */
             rot = (int)((((unsigned)x * 73856093u) ^ ((unsigned)z * 19349663u)) >> 4) & 3;
             glBegin(GL_QUADS);
-            for (k = 0; k < 4; k++) {          /* vertice no canto k, mas a textura vem do canto k + rot: gira a imagem de 90 em 90 graus */
+            /* mapeamento de textura: vertice no canto k, coordenada (u,v) do canto k + rot (gira a imagem de 90 em 90) */
+            for (k = 0; k < 4; k++) {
                 int q = (k + rot) & 3;
                 glTexCoord2f(U[q], V[q]);
                 glVertex3f((float)x + U[k], 0, (float)z + V[k]);
@@ -213,7 +215,7 @@ static void wall_side_h(int d, float x0, float z0, float x1, float z1, float y0,
     else if (d == 1) { ax = x0; az = z0; bx = x0; bz = z1; }
     else if (d == 2) { ax = x0; az = z1; bx = x1; bz = z1; }
     else             { ax = x1; az = z0; bx = x0; bz = z0; }
-    glNormal3f(NX[d], 0, NZ[d]);
+    glNormal3f(NX[d], 0, NZ[d]);                                  /* normal da face, para a iluminacao */
     glBegin(GL_QUADS);
     glTexCoord2f(0, y0); glVertex3f(ax, y0, az);
     glTexCoord2f(1, y0); glVertex3f(bx, y0, bz);
@@ -273,8 +275,8 @@ static void window_bar(int x, int z, float thick, float y0, float y1)
     glPopMatrix();
 }
 
-/* Vidros: depois de tudo que e opaco, transparentes e sem escrever no z-buffer (o que esta
- * atras continua aparecendo). */
+/* Vidros: transparencia por blending (alfa). Desenhados depois de tudo que e opaco e sem escrever
+ * no z-buffer, para o que esta atras continuar aparecendo. */
 static void draw_window_glass(void)
 {
     int x, z;
@@ -619,7 +621,8 @@ static void draw_box_character(const Entity *e, float r, float gr, float b)
 
 /* Um personagem (jogador ou inimigo) na cor (r, gr, b): morto ("dead", so enfeite),
  * atordoado ("downed") ou de pe (pernas + corpo com a pose da arma + a arma na mao).
- * 'slot' indexa o estado de desenho guardado entre quadros (0 = jogador, i + 1 = inimigo i). */
+ * 'slot' indexa o estado de desenho guardado entre quadros (0 = jogador, i + 1 = inimigo i).
+ * Os modelos do glm trazem normais por face (sombreamento flat); o cenario usa o suave. */
 static void draw_character(const Entity *e, int slot, float r, float gr, float b)
 {
     int now = glutGet(GLUT_ELAPSED_TIME);
@@ -887,7 +890,7 @@ void render(void)
     ui_hud();
 }
 
-/* Pixel do mouse -> ponto do chao. O pixel define um raio na cena: o gluUnProject desprojeta o
+/* Pixel do mouse -> ponto do chao (picking da mira). O pixel define um raio na cena: o gluUnProject desprojeta o
  * pixel no plano proximo (profundidade 0) e no distante (1), dando dois pontos P0 e P1 dele. O
  * raio cruza o chao (y = 0) em P0 + t (P1 - P0), com t = y0 / (y0 - y1); x e z desse ponto
  * sao a posicao no jogo (ver Input.mouseWorld). */
