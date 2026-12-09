@@ -118,7 +118,7 @@ for code in range(32, 128):
 # quanto mais perto do topo (italico leve: 0 px embaixo, 2 px em cima). Um desenho so, dois estilos.
 DISP_X0, DISP_Y0, DISP_CW, DISP_CH, DISP_COLS = 0, 128, 10, 8, 25
 for code in range(32, 128):
-    rows = GLYPHS.get(chr(code))
+    rows = GLYPHS.get('O' if chr(code) == '0' else chr(code))   # 0 oval: com a diagonal ele se lia como 8
     if not rows:
         continue
     i = code - 32
