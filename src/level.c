@@ -11,8 +11,6 @@
  *               vazio. Fora da grade (alem da maior linha) tudo para.
  *   Armas       1 2 3 4 5  arma no chao (taco / pistola / escopeta / rifle / faca)
  *   Inimigos    T P S R F  inimigo armado com taco / pistola / escopeta / rifle / faca
- *               B  atirador fixo (EL INFIERNO): nao anda, municao infinita, so morre no corpo
- *                  a corpo; alterna escopeta, pistola e rifle (enemy_ai.c, boss_update)
  *               (sem limite alem de MAX_ENEMIES; a arma aparece no proprio mapa)
  *   Pisos       . : , ~ ; =  piso da celula (liso, madeira, azulejo, carpete, xadrez, pista).
  *               Nas celulas de @, porta, arma, inimigo e movel, o piso e o da vizinha.
@@ -263,13 +261,6 @@ int level_load(Level *lv, const char *path)
                 hasPlayer = 1;
             } else if (c >= '1' && c <= '5') {
                 spawn_pickup(p, (WeaponType)(WEAPON_BAT + (c - '1')));
-            } else if (c == 'B') {
-                if (!spawn_enemy(p, WEAPON_SHOTGUN)) {
-                    fprintf(stderr, "level_load: %s tem mais de %d inimigos\n", path, MAX_ENEMIES);
-                    fclose(f);
-                    return 0;
-                }
-                g.enemies[g.enemyCount - 1].boss = 1;
             } else if (enemy_weapon(c, &w)) {
                 if (!spawn_enemy(p, w)) {
                     fprintf(stderr, "level_load: %s tem mais de %d inimigos\n", path, MAX_ENEMIES);

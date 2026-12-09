@@ -165,17 +165,7 @@ typedef struct {
     int        pathLen, pathIndex;
     float      repathTimer;    /* intervalo para recalcular a BFS */
     int        targetPickup;   /* AI_UNARMED: indice da arma no chao que esta indo pegar (-1 = nenhuma) */
-
-    /* atirador fixo da EL INFIERNO ('B' no mapa): nao anda, municao infinita, so morre no
-     * corpo a corpo; alterna escopeta x2, pistola x4 e rajadas de rifle x3 (enemy_ai.c) */
-    int        boss;
-    int        bossStep;       /* posicao na sequencia de armas (BOSS_SEQ) */
-    int        bossPhase;      /* BOSS_IDLE / BOSS_AIMING (linha de aviso) / BOSS_FIRING (rajada) */
-    float      bossTimer;      /* pausa, aviso ou rajada: tempo restante */
-    float      bossAim;        /* direcao travada no comeco do aviso (o tiro sai por ela) */
 } Entity;
-
-enum { BOSS_IDLE, BOSS_AIMING, BOSS_FIRING };
 
 /* Todo golpe e um "Bullet": a bala da arma de fogo, a hitbox do corpo a corpo e a
  * arma arremessada. Os tres acertam so o lado oposto e somem no primeiro acerto. */
@@ -228,17 +218,10 @@ typedef enum {
 } SoundId;
 
 /* ---------- Modo dificil (H no menu liga/desliga; g.hardMode) ---------- */
-#define HARD_REACT_MULT   0.8f    /* tempo de reacao dos inimigos (metade) */
+#define HARD_REACT_MULT   0.8f    /* tempo de reacao dos inimigos*/
 #define HARD_RANGE_MULT   1.5f    /* alcance da visao e distancia de tiro dos inimigos */
 #define HARD_AIM_SPREAD   4.0f    /* erro de mira dos inimigos, em graus (+-) */
                                   /* + o jogador pega a arma com metade da municao (player.c) */
-
-/* ---------- Atirador fixo da EL INFIERNO ('B') ---------- */
-#define BOSS_CLOSE        2.5f    /* jogador mais perto que isso: ele para de atacar */
-#define BOSS_WARN_TIME    0.5f    /* a linha de aviso aparece por esse tempo antes de cada tiro */
-#define BOSS_BURST_TIME   0.3f    /* rajada do rifle */
-#define BOSS_AIM_SPREAD   3.0f    /* erro de mira, em graus (+-) */
-#define BOSS_SHOTGUN_MULT 3.0f    /* o leque da escopeta dele e 3 vezes o normal */
 
 /* ---------- Jogo ---------- */
 typedef enum { STATE_MENU, STATE_PLAYING, STATE_DEAD, STATE_LEVEL_CLEAR, STATE_WIN,
@@ -337,8 +320,7 @@ void audio_music(int on);               /* liga/pausa a musica; religada, contin
 void update(float dt);                  /* chama os updates abaixo conforme g.state */
 
 /* ---------- progress.c (B): lista de fases, menu e transicoes de estado ---------- */
-int  level_count(void);                 /* quantas fases tem o menu (tabela LEVELS no progress.c) */
-int  level_secret(void);                /* indice da fase secreta (EL INFIERNO): Y no menu, so no modo dificil */
+int  level_count(void);                 /* quantas fases existem (tabela LEVELS no progress.c) */
 const char *level_name(int index);
 void game_start_level(int index);       /* carrega a fase; a pontuacao volta a g.levelStartScore */
 void progress_update(void);             /* todos os inimigos mortos: fase concluida ou vitoria */
