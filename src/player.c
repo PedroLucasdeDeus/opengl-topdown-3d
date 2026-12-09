@@ -38,7 +38,8 @@ static void swap_weapon(void)
     weapon_throw(pl, g.input.mouseWorld, 1);
     if (pk) {
         pl->weapon = pk->weapon;
-        pl->ammo = pk->ammo;
+        /* modo dificil: cada vez que pega, a arma vem com metade da municao (ate zerar) */
+        pl->ammo = g.hardMode ? pk->ammo / 2 : pk->ammo;
         pk->alive = 0;
     }
 }

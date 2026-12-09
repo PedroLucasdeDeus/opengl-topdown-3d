@@ -51,6 +51,8 @@ static void on_timer(int value)
     lastTime = now;
     if (dt > MAX_DT) dt = MAX_DT;
 
+    /* a camera pode ter andado (Shift) com o mouse parado: refaz o ponto do chao sob ele */
+    g.input.mouseWorld = screen_to_world(g.input.mouseX, g.input.mouseY);
     update(dt);
     glutPostRedisplay();
     glutTimerFunc(FRAME_MS, on_timer, 0);
@@ -79,7 +81,22 @@ static void on_key_up(unsigned char key, int x, int y)
 
 static void on_mouse_move(int x, int y)
 {
+    g.input.mouseX = x;
+    g.input.mouseY = y;
     g.input.mouseWorld = screen_to_world(x, y);
+}
+
+/* Shift esquerdo ou direito: a freeglut o entrega como tecla especial */
+static void on_special_down(int key, int x, int y)
+{
+    (void)x; (void)y;
+    if (key == GLUT_KEY_SHIFT_L || key == GLUT_KEY_SHIFT_R) g.input.look = 1;
+}
+
+static void on_special_up(int key, int x, int y)
+{
+    (void)x; (void)y;
+    if (key == GLUT_KEY_SHIFT_L || key == GLUT_KEY_SHIFT_R) g.input.look = 0;
 }
 
 static void on_mouse_button(int button, int state, int x, int y)
@@ -107,6 +124,8 @@ int main(int argc, char **argv)
     glutReshapeFunc(on_reshape);
     glutKeyboardFunc(on_key_down);
     glutKeyboardUpFunc(on_key_up);
+    glutSpecialFunc(on_special_down);
+    glutSpecialUpFunc(on_special_up);
     glutIgnoreKeyRepeat(1);
     glutMouseFunc(on_mouse_button);
     glutMotionFunc(on_mouse_move);

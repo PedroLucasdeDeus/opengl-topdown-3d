@@ -167,8 +167,12 @@ int main(void)
     CHECK(lv->tiles[0][0] == TILE_VOID && lv->tiles[0][2] == TILE_VOID && lv->tiles[0][3] == TILE_WALL);
     CHECK(lv->tiles[2][6] == TILE_VOID && lv->tiles[2][7] == TILE_VOID);   /* linha curta */
     CHECK(lv->tiles[3][3] == TILE_VOID);
-    CHECK(level_is_solid(lv, 3, 3) && level_blocks_sight(lv, 3, 3));     /* bloqueia tudo */
-    CHECK(!line_of_sight(lv, pt(2.5f, 3.5f), pt(4.5f, 3.5f)));            /* visao e tiro param */
+    CHECK(level_is_solid(lv, 3, 3) && !level_blocks_sight(lv, 3, 3));    /* barra o movimento, nao a visao */
+    CHECK(line_of_sight(lv, pt(2.5f, 3.5f), pt(4.5f, 3.5f)));             /* ve por cima do vazio */
+    CHECK(!line_clear(lv, pt(2.5f, 3.5f), pt(4.5f, 3.5f)));               /* mas nao anda por ele */
+    CHECK(raycast_shot(lv, pt(2.5f, 3.5f), pt(1, 0), 20.0f).x > 4.9f);     /* bala atravessa ate a parede (5, 3) */
+    CHECK(close_to(raycast_throw(lv, pt(2.5f, 3.5f), pt(1, 0), 20.0f).x, 3.0f, 0.01f));   /* arremesso para */
+    CHECK(level_blocks_sight(lv, -1, 3) && level_blocks_sight(lv, lv->w, 3));   /* fora da grade para tudo */
     n = find_path(lv, pt(2.5f, 3.5f), pt(4.5f, 3.5f), path, PATH_MAX_LEN);
     ok = n > 0;
     for (i = 0; i < n; i++)
