@@ -1,16 +1,9 @@
-/* ui.c - interface 2D do jogo (menu, HUD, mira, pausa, opcoes e telas de fim).
+/* ui.c - interface 2D: menu, HUD, mira, pausa, opcoes e telas de fim.
  *
- * Identidade visual: uma FITA DE VIDEO (VHS) velha. O HUD e o visor de uma camera ("REC" piscando, contador
- * de tempo, cantos de enquadramento); os menus tem tela de fita (faixa de rastreio, linhas de varredura,
- * bordas escuras, tinta escorrendo do topo); as telas de fim usam faixa de aviso listrada. Cores: vermelho
- * sangue, verde acido e osso sobre roxo quase preto (nada de ciano e rosa).
- *
- * Tudo sai de UM spritesheet (assets/textures/ui.tga, gerado por modelos/ui_atlas.py): a fonte de pixels 5x7
- * (texto pequeno), a MESMA fonte em negrito e inclinada (titulos, placar, botoes) e os icones. Sao silhuetas
- * brancas; cada uso pinta o sprite com glColor. O resto (faixas inclinadas, gotas, discos, linhas de varredura,
- * vinheta) e desenhado com quadrilateros e leques de triangulos, sem textura.
- * A ampliacao usa GL_NEAREST e escalas inteiras, para o pixel ficar nitido. UNIT acompanha a altura da
- * janela (altura / 384, arredondado: 2 px em 768). Sem o arquivo do atlas, o jogo roda sem interface.
+ * Visual de fita VHS. Tudo sai de um spritesheet (assets/textures/ui.tga, gerado por
+ * modelos/ui_atlas.py): fonte 5x7, a mesma fonte inclinada e icones, em silhuetas brancas
+ * pintadas com glColor. O resto e quadrilatero e leque de triangulos. Ampliacao sem
+ * suavizacao, em escala inteira (unit); sem o atlas, o jogo roda sem interface.
  */
 #include <ctype.h>
 #include <math.h>
@@ -249,8 +242,8 @@ static void text_right(float rx, float y, const char *s, int scale, float r, flo
     text(rx - text_width(s, scale), y, s, scale, r, g_, b, a);
 }
 
-/* Fonte de exibicao (negrito e inclinada): desenha as 3 faixas horizontais da letra (linhas 0-2, 3-4 e 5-6 do
- * desenho) com deslocamentos separados, o que da o "rasgo" de imagem de fita; sem rasgo, os tres sao iguais. */
+/* Fonte de exibicao (inclinada). O texto e desenhado em 3 faixas horizontais, que podem ser
+ * deslocadas em separado para dar o "rasgo" da imagem de fita. */
 static int dtext_width(const char *s, int scale)
 {
     int n = (int)strlen(s);
@@ -279,8 +272,7 @@ static void dtext_raw(float x, float y, const char *s, int scale, float r, float
     dtext_strips(x, y, s, scale, r, g_, b, a, 0.0f, 0.0f, 0.0f);
 }
 
-/* Texto de exibicao "em relevo": 'depth' copias empilhadas para baixo e a direita, na cor da extrusao, e a cor
- * de cima por cima. depth = 0 so a sombra preta. */
+/* Texto de exibicao em relevo: 'depth' copias empilhadas para baixo e a direita, na cor 'ext'. */
 static void dtext_extrude(float x, float y, const char *s, int scale, int depth,
                           const float ext[3], float r, float g_, float b, float a)
 {
@@ -658,8 +650,7 @@ void ui_hud(void)
 
 /* ---------- fundo dos menus ---------- */
 
-/* Roxo quase preto com uma luz vermelha no alto, faixas largas inclinadas, tinta escorrendo, bordas escuras,
- * linhas de varredura e o rastreio da fita. */
+/* Degrade roxo, faixas largas inclinadas e tinta escorrendo (os efeitos de tela vem do menu_post). */
 static void menu_background(void)
 {
     float t = g.time, bw = screenW * 0.20f, x, drift = fmodf(t * 6.0f * unit, bw * 3.0f);

@@ -1,18 +1,9 @@
-/* enemy_ai.c - inteligencia artificial dos inimigos (bloco do Pedro B).
+/* enemy_ai.c - inteligencia artificial dos inimigos.
  *
- * Maquina de estados finitos (AIState):
- *   PATROL   vai e volta entre start e goal (sem goal, fica de guarda)
- *   CHASE    foi alertado: anda ate a ultima posicao em que viu o jogador. O corpo a
- *            corpo golpeia daqui mesmo, no instante em que o golpe acertaria
- *   ATTACK   so o atirador: para, espera o tempo de reacao e atira
- *   STUNNED  derrubado: a arma cai no chao (weapon.c)
- *   UNARMED  sem arma (levantou, ou a municao acabou): vai pela BFS ate a arma no chao
- *            mais proxima e pega; sem nenhuma alcancavel, fica parado. Nunca usa punho
- *   DEAD     morto
- *
- * Cada inimigo tem tres circulos: corpo (colisao), visao 360 graus (precisa de linha
- * de visada, ou ve atraves da parede) e audicao (atravessa paredes, reage a tiros).
- * Para chegar a algum lugar, usa a busca em largura (BFS) na grade da fase.
+ * Maquina de estados finitos (AIState): patrulha, perseguicao, ataque (so o atirador),
+ * atordoado, sem arma e morto. Cada inimigo tem tres circulos: corpo (colisao), visao
+ * (precisa de linha de visada) e audicao (atravessa paredes, reage a tiros). O caminho ate
+ * qualquer lugar e a busca em largura (BFS) na grade da fase.
  */
 #include <math.h>
 #include <string.h>
@@ -95,7 +86,7 @@ int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
 
 /* ---------- visao e audicao ---------- */
 
-/* Modo dificil: visao e distancia de tiro 1,5 vez maiores. */
+/* Modo dificil: visao e distancia de tiro maiores. */
 static float range_mult(void) { return g.hardMode ? HARD_RANGE_MULT : 1.0f; }
 
 int can_see(const Entity *e, Vec2 target)

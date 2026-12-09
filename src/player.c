@@ -1,14 +1,6 @@
-/* player.c - controle do jogador (bloco do Pedro B).
- *
- *  WASD          anda (colisao com as paredes)
- *  mouse         mira
- *  botao esq.    ataca com a arma atual (segurar repete, respeitando o cooldown)
- *  botao dir.    troca de arma: arremessa a atual na direcao do mouse e, se estiver em
- *                cima de uma arma no chao, pega ela
- *  espaco        executa o inimigo derrubado embaixo do jogador (trava o jogador por
- *                EXECUTE_TIME; so a execucao mata um inimigo derrubado)
- *  E             esquiva: pulo rapido na direcao do WASD com invulnerabilidade curta (i-frames),
- *                recarga de DODGE_COOLDOWN (constantes no game.h)
+/* player.c - controle do jogador: movimento, mira, ataque, troca de arma, execucao e esquiva.
+ * Teclas e botoes: WASD anda, esquerdo ataca, direito arremessa a arma e pega a do chao,
+ * espaco executa o inimigo derrubado, E esquiva (as teclas vem do settings.c).
  */
 #include <math.h>
 #include "game.h"

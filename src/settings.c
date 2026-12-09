@@ -1,17 +1,7 @@
-/* settings.c - opcoes do jogador: teclas reconfiguraveis, acessibilidade e o arquivo config.txt.
- *
- * Sem OpenGL (da para testar sem janela). O ui.c desenha o menu de opcoes a partir de
- * options_row_text; as teclas do menu entram por options_key (chamada pelo main.c).
- *
- * Teclas: cada acao do jogo (andar nas 4 direcoes, esquiva, executar/pegar) tem uma tecla em
- * cfg.keys; o resto do codigo pergunta action_down(ACT_...) em vez de ler 'w', 'e'... direto.
- * As setas chegam como codigos 128..131 (KEY_UP...: o GLUT as entrega por outra funcao).
- * Teclas reservadas (Esc, Enter, R, M, T, P) nao podem ser atribuidas: tem funcao fixa.
- * Se a tecla escolhida ja era de outra acao, as duas trocam de tecla (nunca fica sem tecla).
- *
- * Acessibilidade: paleta para daltonismo (as cores que importam no jogo: jogador, inimigo,
- * esquiva, tiros e HUD), anel no chao sob quem esta em campo (nao depende so da cor), efeitos
- * que piscam reduzidos e tamanho da interface.
+/* settings.c - opcoes do jogador, sem OpenGL: teclas reconfiguraveis, acessibilidade (paletas,
+ * anel nos personagens, efeitos reduzidos, tamanho da interface) e o arquivo config.txt.
+ * Tecla em uso por outra acao troca com ela; teclas reservadas (Esc, Enter, R, M, T, P, Q) nao
+ * podem ser atribuidas. As setas chegam como KEY_UP...KEY_RIGHT (128..131).
  */
 #include <stdio.h>
 #include <string.h>

@@ -1,6 +1,4 @@
-/* render.c - camera, iluminacao e desenho (bloco do Pedro A).
- * Versao minima: chao em grade, jogador como cubo e uma luz. A fase e os
- * modelos entram depois. */
+/* render.c - camera, iluminacao e desenho da cena 3D (a interface 2D esta no ui.c). */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -227,11 +225,8 @@ static void flat_top(float x0, float z0, float x1, float z1, float y)
 }
 
 /* ---------- Janela (%) ----------
- * Parede baixa (peitoril, mesma textura e cor da parede) + vidro fino ate a altura da parede
- * + travessa no topo, com a cor do tampo da parede. O vidro e a travessa vao de uma ponta a
- * outra da celula, na linha das paredes vizinhas: de cima, a travessa continua o tampo da
- * parede e a janela parece um trecho da parede com vidro. Peitoril abaixo da bala (1,0) e do
- * balcao (0,9), para mostrar que tiro e visao passam por cima. */
+ * Peitoril (parede baixa), vidro ate a altura da parede e travessa no topo, na linha das
+ * paredes vizinhas para emendar com elas. O peitoril fica abaixo da bala, que passa por cima. */
 #define SILL_HEIGHT  0.55f
 #define FRAME_THICK  0.18f   /* largura da travessa (vista de cima) */
 #define FRAME_HEIGHT 0.12f
@@ -599,12 +594,8 @@ static void draw_box_character(const Entity *e, float r, float gr, float b)
     glPopMatrix();
 }
 
-/* Um personagem (jogador ou inimigo) na cor (r, gr, b):
- *  - morto: o modelo "dead" fica no chao, so de enfeite (a entidade ja nao existe para o
- *    jogo: nada colide com ele nem o acerta);
- *  - atordoado: o modelo "downed";
- *  - de pe: pernas (passo enquanto anda, paradas senao) + corpo (pose da arma, golpe de
- *    taco/faca ou soco alternando as maos) + a arma na mao. */
+/* Um personagem (jogador ou inimigo) na cor (r, gr, b): morto ("dead", so enfeite),
+ * atordoado ("downed") ou de pe (pernas + corpo com a pose da arma + a arma na mao). */
 static void draw_character(const Entity *e, int slot, float r, float gr, float b)
 {
     int now = glutGet(GLUT_ELAPSED_TIME);
@@ -644,11 +635,8 @@ static void draw_character(const Entity *e, int slot, float r, float gr, float b
     glTranslatef(e->pos.x, 0.0f, e->pos.y);
     glColor3f(r, gr, b);
 
-    /* Pernas: direcao do passo. O modelo so sabe andar de frente; se o passo aponta para o lado
-     * oposto ao da mira (andando de costas, ou parado depois de andar de costas), virar as pernas
-     * para tras deixaria os pes para tras e o tronco para a frente (efeito "curupira"). Entao,
-     * quando o passo forma mais de 90 graus com a mira, as pernas giram 180 graus e a caminhada
-     * toca ao contrario: elas ficam de frente para a mira e andam de costas. */
+    /* Pernas: o modelo so anda de frente. Se o passo forma mais de 90 graus com a mira, as
+     * pernas giram 180 graus e a caminhada toca ao contrario (senao os pes ficariam para tras). */
     {
         float legs = e->legsAngle;
         float stride = fmodf(e->walkPhase, WALK_STRIDE) / WALK_STRIDE;

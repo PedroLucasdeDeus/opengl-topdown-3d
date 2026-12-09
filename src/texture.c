@@ -1,12 +1,6 @@
-/* texture.c - leitor de imagens TGA (sem OpenGL; bloco do cenario).
- *
- * Aceita TGA sem compressao (tipo 2) de 24 ou 32 bits, como os que o modelos/texturas.py escreve.
- * Devolve pixels RGBA com a primeira linha EMBAIXO (a ordem que o glTexImage2D espera).
- * Por que TGA e nao PNG: ler PNG exige descompactar (zlib) ou baixar a stb_image.h; o TGA e um
- * cabecalho de 18 bytes seguido dos pixels, entao o leitor cabe em 40 linhas, todo nosso.
- * Buffer estatico (sem malloc), reaproveitado a cada chamada: quem chama deve enviar a textura
- * ao OpenGL antes de carregar a proxima.
- */
+/* texture.c - leitor de imagens TGA sem compressao (24 ou 32 bits), sem OpenGL.
+ * Devolve pixels RGBA com a primeira linha embaixo (ordem do glTexImage2D), num buffer
+ * estatico que vale ate a proxima chamada. */
 #include <stdio.h>
 #include "game.h"
 

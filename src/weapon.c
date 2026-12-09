@@ -1,15 +1,9 @@
-/* weapon.c - armas, disparos e acertos (bloco do Pedro B).
+/* weapon.c - armas, disparos e acertos.
  *
- * Todo ataque comeca com uma reta: da entidade na direcao do alvo, cortada na primeira
- * parede (raycast_level). O que acontece nela depende da arma:
- *  - arma de fogo: cada bala corre a sua reta ate a parede (a escopeta solta varias de
- *    uma vez, num padrao de angulos; o rifle espalha um pouco ao acaso);
- *  - corpo a corpo (taco ou punho): um retangulo um pouco menor que o corpo aparece colado
- *    na frente da entidade e fica parado por MELEE_TIME;
- *  - arremesso: a arma corre a reta ate um pouco antes da parede e cai no chao.
- * Os tres sao "Bullet" e acertam so o lado oposto, sumindo no primeiro acerto.
- * Taco e bala matam; punho e arma arremessada atordoam. Derrubado so morre por execucao.
- * Inimigo derrubado ou morto larga a arma no chao, com a municao que sobrou.
+ * Todo ataque parte de uma reta da entidade na direcao do alvo, cortada na primeira parede.
+ * Bala, hitbox corpo a corpo e arma arremessada sao um mesmo tipo (Bullet) e acertam so o lado
+ * oposto. Taco e bala matam; punho e arremesso atordoam; derrubado so morre por execucao.
+ * Quem cai ou morre larga a arma no chao, com a municao que sobrou.
  */
 #include <math.h>
 #include <string.h>

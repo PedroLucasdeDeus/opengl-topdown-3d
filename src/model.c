@@ -1,13 +1,8 @@
-/* model.c - leitor de modelos .obj (parser proprio, sem OpenGL; bloco do cenario).
+/* model.c - leitor de modelos .obj, sem OpenGL.
  *
- * Le o que o modelos/converter.py escreve (e o que o Blender exporta, triangulado):
- *   v x y z        vertice            vn x y z   normal
- *   f a//b c//d .. face (a = vertice, b = normal; tambem aceita a/t/b e a so); mais de 3 pontos
- *                  vira leque de triangulos
- *   usemtl nome    cor da proxima face; mtllib arquivo.mtl traz "newmtl nome" e "Kd r g b"
- * Sem textura: cada face tem uma cor chapada. Cada modelo vira uma lista de triangulos que o
- * render.c guarda em uma display list do OpenGL.
- * Buffers estaticos (sem malloc), como o resto do jogo; passou do limite, o arquivo e recusado.
+ * Aceita v, vn, vt, f (com mais de 3 pontos vira leque de triangulos), usemtl e mtllib
+ * (newmtl, Kd e map_Kd). Cada modelo vira uma lista de triangulos; o render.c a guarda em
+ * uma display list. Buffers estaticos: passou do limite, o arquivo e recusado.
  */
 #include <stdio.h>
 #include <stdlib.h>

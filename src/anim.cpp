@@ -1,15 +1,7 @@
 /* anim.cpp - ponte entre o jogo (C) e o glm (C++): animacoes por quadros-chave.
- *
- * Cada animacao e uma pasta com um .obj por quadro, exportado do Blender com a opcao
- * "Animation": prefixo0001.obj, prefixo0002.obj, ... O numero de quadros e contado sozinho.
- * Uma pose parada e um .obj so (animacao de 1 quadro), lida do mesmo jeito.
- * Cada quadro e lido com glmReadOBJ e guardado num GLManimation; o desenho usa
- * glmDrawAnimation, como no exemplo do glm. Nao ha interpolacao: o progresso de 0 a 1
- * escolhe o quadro inteiro mais proximo.
- *
- * O glm encerra o programa (exit) se faltar um arquivo; por isso cada .obj e .mtl e
- * conferido antes de chamar glmReadOBJ. Se faltar, a animacao fica vazia e o jogo segue
- * com o desenho antigo.
+ * Cada animacao e uma pasta com um .obj por quadro (prefixo0001.obj, ...); pose parada e um .obj
+ * so. O quadro vem do progresso de 0 a 1, sem interpolar. O glm encerra o programa se faltar
+ * um arquivo, entao cada .obj e .mtl e conferido antes; faltando, a animacao fica vazia.
  */
 #include <stdio.h>
 #include <string.h>

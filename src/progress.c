@@ -1,15 +1,8 @@
-/* progress.c - progressao entre fases (bloco do Pedro B).
+/* progress.c - lista de fases, menu, pausa e transicoes entre os estados do jogo.
  *
- * Fluxo dos estados:
- *   MENU --(escolhe a fase)--> PLAYING --(mata todos os inimigos)--> LEVEL_CLEAR --> proxima fase
- *                                  |                                     (ultima fase: WIN --> MENU)
- *                                  +--(morre)--> DEAD --(R)--> PLAYING (mesma fase)
- *                                  +--(Esc ou P)--> PAUSED --> PLAYING / OPTIONS / reiniciar / MENU
- * O menu de opcoes (STATE_OPTIONS, settings.c) abre do menu inicial (tecla O) ou da pausa.
- *
- * Para criar uma fase nova: escreva assets/levels/faseN.txt (formato no level.c, com pelo
- * menos um inimigo) e acrescente UMA linha na tabela LEVELS abaixo. O resto (menu, ordem,
- * vitoria na ultima, testes) acompanha a tabela.
+ * MENU -> PLAYING -> LEVEL_CLEAR -> proxima fase (a ultima vai para WIN); PLAYING -> DEAD (R
+ * recomeca) e PLAYING <-> PAUSED, que abre OPTIONS (settings.c). Uma fase nova e uma linha
+ * na tabela LEVELS, mais o arquivo em assets/levels/ (formato no level.c).
  */
 #include <math.h>
 #include <stdio.h>

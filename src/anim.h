@@ -1,11 +1,6 @@
-/* anim.h - modelos dos personagens e animacoes por quadros-chave (um .obj por quadro),
- * lidos e desenhados com o glm (third_party/glm: Nate Robins, atualizado pelo prof.
- * Laurindo). O glm e C++; esta interface e C, implementada em anim.cpp.
- *
- * Todo personagem (jogador e inimigo) tem 2 modelos: o corpo (cintura para cima, gira com
- * a mira) e as pernas (giram com o movimento). Pose parada = animacao de 1 quadro.
- * Todos os modelos estao no mesmo espaco do Blender: de pe em y = 0, olhando para +z,
- * ~1,97 de altura; corpo e pernas se encaixam sem deslocamento. */
+/* anim.h - modelos e animacoes dos personagens, lidos e desenhados com o glm (C++).
+ * Esta interface e em C; a implementacao esta no anim.cpp. Cada personagem usa um modelo
+ * para o corpo (gira com a mira) e outro para as pernas (giram com o movimento). */
 #ifndef ANIM_H
 #define ANIM_H
 

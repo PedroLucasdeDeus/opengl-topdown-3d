@@ -1,4 +1,4 @@
-/* main.c - janela GLUT, loop do jogo e entrada (bloco do Pedro A). */
+/* main.c - janela GLUT, laco do jogo (temporizador de 16 ms) e entrada. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,8 +15,6 @@ Game g;
 
 static int lastTime = 0;
 
-/* game_start_level e a progressao entre fases ficam no progress.c. */
-
 void update(float dt)
 {
     g.time += dt;
@@ -30,11 +28,10 @@ void update(float dt)
     progress_update();                  /* por ultimo: ve se acabaram os inimigos */
 }
 
-/* ---------- captura de tela (so para os testes visuais e o relatorio) ----------
- * jogo.exe --shot arq.tga [--fase N] [--estado N] [--arma N] [--pontos N] [--mouse X Y] [--frames F]
- * Abre direto na fase N (sem menu), ajusta o estado (0 menu, 1 jogando, 2 morto, 3 fase concluida,
- * 4 vitoria), a arma do jogador (WeaponType) e o mouse; depois de F quadros salva o quadro em TGA
- * e fecha. Sem --shot, nada disso existe. */
+/* Captura de tela, para testes visuais e para o relatorio:
+ *   jogo.exe --shot arq.tga [--fase N] [--estado N] [--arma N] [--pontos N] [--mouse X Y] [--frames F]
+ *            [--sel N] [--cor N] [--tamanho N] [--anel]
+ * Abre direto na fase e no estado pedidos (0 menu ... 6 opcoes), salva o quadro F em TGA e fecha. */
 static const char *shotFile = NULL;
 static int shotFrames = 90, shotCount = 0, shotMouseX = -1, shotMouseY = -1;
 static unsigned char shotBuf[2560 * 1600 * 4];

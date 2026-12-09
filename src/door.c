@@ -1,16 +1,6 @@
-/* door.c - portas vaivem (bloco do Pedro B).
- *
- * Ciclo de uma porta:
- *  1. Empurrar: uma entidade de pe encosta na celula da porta fechada -> ela abre para o
- *     lado oposto (side) e closeTimer recebe DOOR_CLOSE_DELAY.
- *  2. Abrir: open sobe ate 1. A partir de 0.5 o level_is_solid ja deixa passar.
- *     Enquanto gira, se foi o jogador que empurrou, atordoa (STUN_TIME) o inimigo de pe
- *     que estiver na celula do outro lado.
- *  3. Esperar: closeTimer so desce quando ninguem esta na celula da porta (nao prende
- *     ninguem no meio dela).
- *  4. Fechar: com closeTimer zerado, open desce ate 0. Se alguem encostar de novo
- *     enquanto ela ainda bloqueia, volta ao passo 1.
- */
+/* door.c - portas vaivem: quem encosta na porta fechada a empurra, ela gira para o lado
+ * oposto, vira passagem a partir da metade e fecha sozinha, nunca com alguem no vao.
+ * Empurrada pelo jogador, atordoa o inimigo de pe do outro lado. */
 #include "game.h"
 
 #define PUSH_MARGIN 0.05f   /* a colisao deixa o corpo exatamente encostado: sem folga
