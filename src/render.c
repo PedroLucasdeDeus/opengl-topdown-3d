@@ -703,10 +703,7 @@ static void draw_enemies(void)
     for (i = 0; i < g.enemyCount; i++) {
         const Entity *e = &g.enemies[i];
         if (cfg.enemyRing && e->alive) draw_ring(e, pal->enemy, 0.55f);
-        if (e->boss)                               /* atirador fixo da EL INFIERNO: vermelho */
-            draw_character(e, i + 1, 0.85f, 0.10f, 0.08f);
-        else
-            draw_character(e, i + 1, pal->enemy[0], pal->enemy[1], pal->enemy[2]);
+        draw_character(e, i + 1, pal->enemy[0], pal->enemy[1], pal->enemy[2]);
     }
 }
 
@@ -844,47 +841,6 @@ static void draw_shots(void)
     }
 }
 
-/* Linha de aviso do atirador fixo: enquanto ele mira (BOSS_AIMING), mostra por onde o tiro
- * vai sair, ate a primeira parede (a mesma reta da bala). Na escopeta, mostra tambem as
- * bordas do leque. Pisca cada vez mais rapido perto do disparo. */
-#define BOSS_FAN_DEG (9.0f * BOSS_SHOTGUN_MULT)   /* borda do leque (SHOTGUN_PATTERN vai a 9 graus) */
-
-static void boss_line(const Entity *e, float ang, float bright)
-{
-    Vec2 dir, end;
-    dir.x = cosf(ang);
-    dir.y = sinf(ang);
-    end = raycast_shot(&g.level, e->pos, dir, 60.0f);
-    glColor4f(1.0f, 0.15f, 0.1f, bright);
-    glBegin(GL_LINES);
-    glVertex3f(e->pos.x, SHOT_HEIGHT, e->pos.y);
-    glVertex3f(end.x,    SHOT_HEIGHT, end.y);
-    glEnd();
-}
-
-static void draw_boss_warnings(void)
-{
-    int i;
-    glDisable(GL_LIGHTING);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glLineWidth(2.0f);
-    for (i = 0; i < g.enemyCount; i++) {
-        const Entity *e = &g.enemies[i];
-        float bright;
-        if (!e->boss || !e->alive || e->state == AI_STUNNED || e->bossPhase != BOSS_AIMING) continue;
-        bright = 0.55f + 0.45f * (fmodf(e->bossTimer * 20.0f, 1.0f) < 0.5f);
-        boss_line(e, e->bossAim, bright);
-        if (e->weapon == WEAPON_SHOTGUN) {
-            boss_line(e, e->bossAim - BOSS_FAN_DEG * 0.017453293f, bright * 0.5f);
-            boss_line(e, e->bossAim + BOSS_FAN_DEG * 0.017453293f, bright * 0.5f);
-        }
-    }
-    glLineWidth(1.0f);
-    glDisable(GL_BLEND);
-    glEnable(GL_LIGHTING);
-}
-
 void render(void)
 {
     /* Luz principal: branca quente, sobre o jogador (mostra as cores reais dos materiais).
@@ -912,7 +868,6 @@ void render(void)
     draw_enemies();
     draw_player();
     draw_shots();
-    draw_boss_warnings();
     draw_window_glass();               /* transparente: depois de tudo que e opaco */
     ui_hud();
 }

@@ -98,10 +98,9 @@ int find_path(const Level *lv, Vec2 from, Vec2 to, Vec2 *out, int maxLen)
 /* Modo dificil: visao e distancia de tiro 1,5 vez maiores. */
 static float range_mult(void) { return g.hardMode ? HARD_RANGE_MULT : 1.0f; }
 
-/* O atirador fixo ve a qualquer distancia (so a parede barra). */
 int can_see(const Entity *e, Vec2 target)
 {
-    if (!e->boss && dist(e->pos, target) > e->visionRadius * range_mult()) return 0;
+    if (dist(e->pos, target) > e->visionRadius * range_mult()) return 0;
     return line_of_sight(&g.level, e->pos, target);
 }
 
@@ -253,99 +252,6 @@ static int in_attack_range(const Entity *e, float d)
     return is_ranged(e) && d <= RANGED_RANGE * range_mult();
 }
 
-/* ---------- atirador fixo da EL INFIERNO ('B') ----------
- * Nao anda e nunca fica sem municao. Repete a sequencia: escopeta 2 vezes, pistola 4 vezes,
- * 3 rajadas de rifle de BOSS_BURST_TIME. Antes de cada tiro ou rajada, trava a direcao do
- * jogador e mostra a linha de aviso por BOSS_WARN_TIME (o render desenha); o tiro sai por
- * essa linha, com um pouco de erro (BOSS_AIM_SPREAD). Ve a qualquer distancia, mas para de
- * atacar com o jogador a menos de BOSS_CLOSE: e assim que se chega nele com o taco ou a faca. */
-static const WeaponType BOSS_SEQ[] = {
-    WEAPON_SHOTGUN, WEAPON_SHOTGUN,
-    WEAPON_PISTOL, WEAPON_PISTOL, WEAPON_PISTOL, WEAPON_PISTOL,
-    WEAPON_RIFLE, WEAPON_RIFLE, WEAPON_RIFLE,
-};
-#define BOSS_SEQ_LEN ((int)(sizeof BOSS_SEQ / sizeof BOSS_SEQ[0]))
-
-/* pausa depois de cada tiro, por arma (antes do proximo aviso) */
-static float boss_pause(WeaponType w)
-{
-    return w == WEAPON_SHOTGUN ? 0.45f : w == WEAPON_PISTOL ? 0.25f : 0.35f;
-}
-
-/* Ponto 10 celulas a frente, na direcao travada: o weapon_attack so usa a direcao. */
-static Vec2 pt_ahead(const Entity *e)
-{
-    Vec2 t;
-    t.x = e->pos.x + cosf(e->bossAim) * 10.0f;
-    t.y = e->pos.y + sinf(e->bossAim) * 10.0f;
-    return t;
-}
-
-static void boss_fire(Entity *e)
-{
-    e->cooldown = 0;
-    weapon_attack(e, pt_ahead(e), 0);
-}
-
-static void boss_next(Entity *e)
-{
-    e->bossTimer = boss_pause(e->weapon);
-    e->bossStep = (e->bossStep + 1) % BOSS_SEQ_LEN;
-    e->bossPhase = BOSS_IDLE;
-}
-
-static void boss_update(Entity *e, float dt)
-{
-    int sees;
-    float d;
-
-    if (e->state == AI_STUNNED) {                 /* o soco derruba: so a execucao o mata */
-        stun_update(e, dt);
-        e->bossPhase = BOSS_IDLE;
-        return;
-    }
-    sees = g.player.alive && can_see(e, g.player.pos);
-    d = dist(e->pos, g.player.pos);
-    if (!sees || d < BOSS_CLOSE) {                /* sem alvo, ou o jogador chegou perto: para */
-        e->bossPhase = BOSS_IDLE;
-        if (e->bossTimer > 0) e->bossTimer -= dt;
-        return;
-    }
-
-    switch (e->bossPhase) {
-    case BOSS_IDLE:
-        e->angle = e->legsAngle = atan2f(g.player.pos.y - e->pos.y, g.player.pos.x - e->pos.x);
-        e->bossTimer -= dt;
-        if (e->bossTimer <= 0) {                  /* comeca o aviso: arma da vez e mira travada */
-            e->weapon = BOSS_SEQ[e->bossStep];
-            e->bossAim = e->angle;
-            e->bossPhase = BOSS_AIMING;
-            e->bossTimer = BOSS_WARN_TIME * (g.hardMode ? HARD_REACT_MULT : 1.0f);
-        }
-        break;
-
-    case BOSS_AIMING:
-        e->angle = e->bossAim;
-        e->bossTimer -= dt;
-        if (e->bossTimer > 0) break;
-        if (e->weapon == WEAPON_RIFLE) {          /* rajada: atira no ritmo do rifle */
-            e->bossPhase = BOSS_FIRING;
-            e->bossTimer = BOSS_BURST_TIME;
-            boss_fire(e);
-        } else {
-            boss_fire(e);
-            boss_next(e);
-        }
-        break;
-
-    case BOSS_FIRING:
-        e->bossTimer -= dt;
-        if (e->cooldown <= 0) { e->cooldown = 0; weapon_attack(e, pt_ahead(e), 0); }
-        if (e->bossTimer <= 0) boss_next(e);
-        break;
-    }
-}
-
 static void enemy_update(Entity *e, float dt)
 {
     int sees;
@@ -353,7 +259,6 @@ static void enemy_update(Entity *e, float dt)
 
     if (!e->alive || e->state == AI_DEAD) return;
     if (e->cooldown > 0) e->cooldown -= dt;
-    if (e->boss) { boss_update(e, dt); return; }
 
     if (e->state == AI_STUNNED) {
         stun_update(e, dt);

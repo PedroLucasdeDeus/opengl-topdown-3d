@@ -137,7 +137,7 @@ int is_hittable(const Entity *e)
 
 void drop_weapon(Entity *e)
 {
-    if (e->weapon == WEAPON_NONE || e->boss) return;   /* o atirador fixo nunca larga a arma */
+    if (e->weapon == WEAPON_NONE) return;
     drop_pickup(e->pos, e->weapon, e->ammo);   /* arma de fogo cai com a municao que sobrou */
     e->weapon = WEAPON_NONE;
     e->ammo = 0;
@@ -235,19 +235,16 @@ void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
         /* um tiro gasta 1 de municao e solta 'pellets' balas, cada uma com a sua reta */
         const WeaponInfo *wi = &WEAPONS[who->weapon];
         float base = who->angle;
-        float aimErr = who->boss ? BOSS_AIM_SPREAD : (!fromPlayer && g.hardMode ? HARD_AIM_SPREAD : 0.0f);
-        float fan = who->boss ? BOSS_SHOTGUN_MULT : 1.0f;    /* leque da escopeta do atirador fixo */
+        float aimErr = !fromPlayer && g.hardMode ? HARD_AIM_SPREAD : 0.0f;   /* modo dificil */
         int k;
-        if (!who->boss) {                                    /* o atirador fixo tem municao infinita */
-            if (who->ammo <= 0) return;
-            who->ammo--;
-        }
+        if (who->ammo <= 0) return;
+        who->ammo--;
         if (aimErr > 0) base += rand_signed() * aimErr * DEG2RAD;   /* erro de mira (o tiro todo) */
         audio_play(wi->sound);                   /* um som por tiro, nao por bala */
         for (k = 0; k < wi->pellets; k++) {
             float a = base;
             Vec2 d;
-            if (wi->pattern)          a += wi->pattern[k] * fan * DEG2RAD;
+            if (wi->pattern)          a += wi->pattern[k] * DEG2RAD;
             if (wi->randomSpread > 0) a += rand_signed() * wi->randomSpread * DEG2RAD;
             d.x = cosf(a);
             d.y = sinf(a);
@@ -259,7 +256,7 @@ void weapon_attack(Entity *who, Vec2 target, int fromPlayer)
             b->vel.x = d.x * BULLET_SPEED;
             b->vel.y = d.y * BULLET_SPEED;
         }
-        if (!who->boss) make_noise(who->pos);   /* tiro faz barulho: alerta quem ouve (o do atirador fixo nao) */
+        make_noise(who->pos);   /* tiro faz barulho: alerta quem ouve */
     }
     who->cooldown = WEAPONS[who->weapon].cooldown;
 }
@@ -356,7 +353,6 @@ static int try_hit(Bullet *b)
     }
     hit = find_target(b);
     if (!hit) return 0;
-    if (hit->boss) { finish(b); return 1; }         /* bala e arremesso nao ferem o atirador fixo */
     if (b->effect == EFFECT_KILL) entity_kill(hit);
     else                          entity_stun(hit);
     if (b->kind == SHOT_THROWN && b->effect == EFFECT_KILL) b->alive = 0;   /* faca: some ao acertar */
