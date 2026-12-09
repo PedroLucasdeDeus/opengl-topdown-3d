@@ -4,6 +4,8 @@
  *   MENU --(escolhe a fase)--> PLAYING --(mata todos os inimigos)--> LEVEL_CLEAR --> proxima fase
  *                                  |                                     (ultima fase: WIN --> MENU)
  *                                  +--(morre)--> DEAD --(R)--> PLAYING (mesma fase)
+ *                                  +--(Esc ou P)--> PAUSED --> PLAYING / OPTIONS / reiniciar / MENU
+ * O menu de opcoes (STATE_OPTIONS, settings.c) abre do menu inicial (tecla O) ou da pausa.
  *
  * Para criar uma fase nova: escreva assets/levels/faseN.txt (formato no level.c, com pelo
  * menos um inimigo) e acrescente UMA linha na tabela LEVELS abaixo. O resto (menu, ordem,
@@ -78,16 +80,50 @@ static void start_run(int index)
     game_start_level(index);
 }
 
-/* Teclas que so valem fora do jogo em andamento. W/S ou 1-9 escolhem a fase no menu;
- * Enter ou espaco confirmam. */
+/* Itens do menu de pausa, na ordem em que aparecem (o ui.c desenha na mesma ordem). */
+enum { PAUSE_RESUME, PAUSE_OPTIONS, PAUSE_RESTART, PAUSE_MENU, PAUSE_COUNT };
+
+/* Esc: no menu inicial sai do jogo (devolve 1); em jogo pausa, na pausa continua, nas opcoes
+ * volta (ou cancela a captura de tecla); nas telas de fim volta ao menu. */
+int progress_escape(void)
+{
+    switch (g.state) {
+    case STATE_MENU:    return 1;
+    case STATE_PLAYING: g.state = STATE_PAUSED; g.pauseSel = 0; break;
+    case STATE_PAUSED:  g.state = STATE_PLAYING; break;
+    case STATE_OPTIONS: options_key(27); break;
+    default:            g.state = STATE_MENU; break;
+    }
+    return 0;
+}
+
+/* Teclas que so valem fora do jogo em andamento. W/S (ou setas) e 1-9 escolhem a fase no menu;
+ * Enter ou espaco confirmam; O abre as opcoes. P pausa e despausa. */
 void progress_key(unsigned char key)
 {
     int confirm = (key == 13 || key == ' ');
+    int up = (key == 'w' || key == KEY_UP), down = (key == 's' || key == KEY_DOWN);
 
     switch (g.state) {
+    case STATE_PLAYING:
+        if (key == 'p') { g.state = STATE_PAUSED; g.pauseSel = 0; }
+        break;
+
+    case STATE_PAUSED:
+        if (key == 'p') { g.state = STATE_PLAYING; break; }
+        if (up && g.pauseSel > 0) g.pauseSel--;
+        if (down && g.pauseSel < PAUSE_COUNT - 1) g.pauseSel++;
+        if (!confirm) break;
+        if (g.pauseSel == PAUSE_RESUME)       g.state = STATE_PLAYING;
+        else if (g.pauseSel == PAUSE_OPTIONS) options_open(STATE_PAUSED);
+        else if (g.pauseSel == PAUSE_RESTART) game_start_level(g.levelIndex);
+        else                                  g.state = STATE_MENU;
+        break;
+
     case STATE_MENU:
-        if (key == 'w' && g.menuSel > 0) g.menuSel--;
-        if (key == 's' && g.menuSel < LEVEL_TOTAL - 1) g.menuSel++;
+        if (key == 'o') { options_open(STATE_MENU); break; }
+        if (up && g.menuSel > 0) g.menuSel--;
+        if (down && g.menuSel < LEVEL_TOTAL - 1) g.menuSel++;
         if (key >= '1' && key <= '9' && key - '1' < LEVEL_TOTAL) start_run(key - '1');
         else if (confirm) start_run(g.menuSel);
         break;

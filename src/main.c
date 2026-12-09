@@ -9,6 +9,7 @@
 #define WINDOW_H 768
 #define FRAME_MS 16          /* ~60 quadros por segundo */
 #define MAX_DT   0.05f       /* evita saltos grandes se a janela travar */
+#define SETTINGS_FILE "config.txt"   /* teclas e acessibilidade (settings.c); fica ao lado do jogo */
 
 Game g;
 
@@ -79,6 +80,10 @@ static void parse_shot_args(int argc, char **argv)
         else if (!strcmp(argv[i], "--estado") && i + 1 < argc) estado = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--arma") && i + 1 < argc)   arma = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--pontos") && i + 1 < argc) pontos = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--cor") && i + 1 < argc)    cfg.colorMode = atoi(argv[++i]) % COLOR_MODES;
+        else if (!strcmp(argv[i], "--tamanho") && i + 1 < argc) cfg.uiSize = atoi(argv[++i]) % 3;
+        else if (!strcmp(argv[i], "--anel"))                   cfg.enemyRing = 1;
+        else if (!strcmp(argv[i], "--sel") && i + 1 < argc)    g.optSel = g.pauseSel = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--mouse") && i + 2 < argc) { shotMouseX = atoi(argv[i + 1]); shotMouseY = atoi(argv[i + 2]); i += 2; }
     }
     if (!shotFile) return;
@@ -86,6 +91,7 @@ static void parse_shot_args(int argc, char **argv)
     if (arma >= 0 && arma < WEAPON_COUNT) { g.player.weapon = (WeaponType)arma; g.player.ammo = weapon_full_ammo((WeaponType)arma); }
     if (pontos >= 0) g.score = pontos;
     if (estado >= 0) g.state = (GameState)estado;
+    if (g.state == STATE_OPTIONS) g.optionsReturn = fase > 0 ? STATE_PAUSED : STATE_MENU;
 }
 
 /* ---------- callbacks do GLUT ---------- */
@@ -125,18 +131,25 @@ static void on_timer(int value)
     glutTimerFunc(FRAME_MS, on_timer, 0);
 }
 
+/* Uma tecla apertada (ASCII ou seta). Esc vale em qualquer estado; no menu de opcoes as
+ * teclas vao para o proprio menu (que pode estar esperando a nova tecla de uma acao). */
+static void key_pressed(unsigned char key)
+{
+    if (key == 27) {                      /* ESC: menu inicial sai; em jogo pausa; ver progress_escape */
+        if (progress_escape()) glutLeaveMainLoop();
+        return;
+    }
+    g.input.keys[key] = 1;
+    if (g.state == STATE_OPTIONS) { options_key(key); return; }
+    progress_key(key);                    /* menu, pausa, fase concluida, vitoria e R ao morrer */
+    if (key == 't') g.showShotLines = !g.showShotLines;   /* so no quadro em que a tecla desce */
+}
+
 static void on_key_down(unsigned char key, int x, int y)
 {
     (void)x; (void)y;
-    if (key == 27) {                      /* ESC: no menu sai do jogo; nas outras telas volta ao menu */
-        if (g.state == STATE_MENU) glutLeaveMainLoop();
-        else g.state = STATE_MENU;
-        return;
-    }
     if (key >= 'A' && key <= 'Z') key = (unsigned char)(key + 32);  /* WASD com Caps Lock */
-    g.input.keys[key] = 1;
-    progress_key(key);                    /* menu, fase concluida, vitoria e R ao morrer */
-    if (key == 't') g.showShotLines = !g.showShotLines;   /* so no quadro em que a tecla desce */
+    key_pressed(key);
 }
 
 static void on_key_up(unsigned char key, int x, int y)
@@ -144,6 +157,25 @@ static void on_key_up(unsigned char key, int x, int y)
     (void)x; (void)y;
     if (key >= 'A' && key <= 'Z') key = (unsigned char)(key + 32);
     g.input.keys[key] = 0;
+}
+
+/* Setas: viram os codigos KEY_UP... (acima do ASCII), para o menu e para reconfigurar o movimento. */
+static int special_code(int k)
+{
+    return k == GLUT_KEY_UP ? KEY_UP : k == GLUT_KEY_DOWN ? KEY_DOWN :
+           k == GLUT_KEY_LEFT ? KEY_LEFT : k == GLUT_KEY_RIGHT ? KEY_RIGHT : 0;
+}
+
+static void on_special_down(int k, int x, int y)
+{
+    (void)x; (void)y;
+    if (special_code(k)) key_pressed((unsigned char)special_code(k));
+}
+
+static void on_special_up(int k, int x, int y)
+{
+    (void)x; (void)y;
+    if (special_code(k)) g.input.keys[special_code(k)] = 0;
 }
 
 static void on_mouse_move(int x, int y)
@@ -178,11 +210,17 @@ int main(int argc, char **argv)
     g.showShotLines = 1;                  /* reta dos tiros comeca ligada; R nao muda a escolha */
     g.state = STATE_MENU;                 /* abre no menu de selecao de fase */
     parse_shot_args(argc, argv);          /* so com --shot: abre direto numa fase/estado */
+    if (!shotFile) {
+        settings_load(SETTINGS_FILE);     /* teclas e acessibilidade da ultima vez (se houver) */
+        settings_path = SETTINGS_FILE;    /* a partir daqui, cada mudanca nas opcoes e gravada */
+    }
 
     glutDisplayFunc(on_display);
     glutReshapeFunc(on_reshape);
     glutKeyboardFunc(on_key_down);
     glutKeyboardUpFunc(on_key_up);
+    glutSpecialFunc(on_special_down);
+    glutSpecialUpFunc(on_special_up);
     glutIgnoreKeyRepeat(1);
     glutMouseFunc(on_mouse_button);
     glutMotionFunc(on_mouse_move);

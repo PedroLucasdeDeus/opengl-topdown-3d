@@ -557,11 +557,33 @@ static void draw_character(const Entity *e, int slot, float r, float gr, float b
     draw_box_character(e, r, gr, b);                             /* modelos nao carregaram */
 }
 
-static void draw_enemies(void)
+/* Anel no chao sob o personagem (opcao de acessibilidade): mostra quem e quem sem depender so da cor. */
+static void draw_ring(const Entity *e, const float c[3], float radius)
 {
     int i;
-    for (i = 0; i < g.enemyCount; i++)
-        draw_character(&g.enemies[i], i + 1, 0.95f, 0.75f, 0.15f);
+    glPushAttrib(GL_ENABLE_BIT | GL_CURRENT_BIT);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_CULL_FACE);                              /* a faixa e plana: aparece de qualquer lado */
+    glColor3f(c[0], c[1], c[2]);
+    glBegin(GL_QUAD_STRIP);
+    for (i = 0; i <= 24; i++) {
+        float a = (float)i / 24.0f * 6.2831853f, cs = cosf(a), sn = sinf(a);
+        glVertex3f(e->pos.x + cs * radius,          0.04f, e->pos.y + sn * radius);
+        glVertex3f(e->pos.x + cs * (radius + 0.09f), 0.04f, e->pos.y + sn * (radius + 0.09f));
+    }
+    glEnd();
+    glPopAttrib();
+}
+
+static void draw_enemies(void)
+{
+    const Palette *pal = palette();
+    int i;
+    for (i = 0; i < g.enemyCount; i++) {
+        const Entity *e = &g.enemies[i];
+        if (cfg.enemyRing && e->alive) draw_ring(e, pal->enemy, 0.55f);
+        draw_character(e, i + 1, pal->enemy[0], pal->enemy[1], pal->enemy[2]);
+    }
 }
 
 /* Execucao: o modelo do jogador vira a animacao de corpo inteiro da arma com que ele
@@ -577,7 +599,7 @@ static int draw_execution(const Entity *pl)
     glTranslatef(pl->pos.x, 0.0f, pl->pos.y);
     glRotatef(90.0f - pl->angle * RAD2DEG, 0, 1, 0);
     glScalef(ANIM_SCALE, ANIM_SCALE, ANIM_SCALE);
-    glColor3f(1.0f, 0.2f, 0.6f);
+    glColor3fv(palette()->player);
     ok = anim_draw(id, progress);
     glPopMatrix();
     return ok;
@@ -600,7 +622,7 @@ static void draw_dodge(const Entity *pl)
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     for (k = 1; k <= 3; k++) {
-        glColor4f(1.0f, 0.5f, 0.8f, 0.35f - 0.09f * k);
+        glColor4f(palette()->player[0], palette()->player[1], palette()->player[2], 0.35f - 0.09f * k);
         glPushMatrix();
         glTranslatef(pl->pos.x - pl->dodgeDir.x * 0.4f * k, 0.4f, pl->pos.y - pl->dodgeDir.y * 0.4f * k);
         glutSolidCube(0.6);
@@ -612,8 +634,8 @@ static void draw_dodge(const Entity *pl)
     glTranslatef(pl->pos.x, DODGE_PIVOT_Y, pl->pos.y);
     glRotatef(roll, pl->dodgeDir.y, 0, -pl->dodgeDir.x);         /* cambalhota ao longo da direcao */
     glTranslatef(-pl->pos.x, -DODGE_PIVOT_Y, -pl->pos.y);
-    if (elapsed < DODGE_IFRAMES) draw_character(pl, 0, 0.6f, 0.95f, 1.0f);   /* azul claro: invulneravel */
-    else                         draw_character(pl, 0, 1.0f, 0.2f, 0.6f);
+    if (elapsed < DODGE_IFRAMES) draw_character(pl, 0, palette()->dodge[0], palette()->dodge[1], palette()->dodge[2]);   /* cor propria: invulneravel */
+    else                         draw_character(pl, 0, palette()->player[0], palette()->player[1], palette()->player[2]);
     glPopMatrix();
 }
 
@@ -622,15 +644,16 @@ static void draw_player(void)
     const Entity *pl = &g.player;
     if (pl->alive && pl->action == ACTION_EXECUTE && draw_execution(pl)) return;
     if (pl->alive && pl->action == ACTION_DODGE) { draw_dodge(pl); return; }
-    draw_character(pl, 0, 1.0f, 0.2f, 0.6f);
+    if (cfg.enemyRing && pl->alive) draw_ring(pl, palette()->player, 0.55f);
+    draw_character(pl, 0, palette()->player[0], palette()->player[1], palette()->player[2]);
 }
 
 /* Golpes: a reta do disparo (linha sem iluminacao) e o objeto que corre por ela.
  * Rosa = do jogador, laranja = de inimigo. */
 static void side_color(const Bullet *b, float k)
 {
-    if (b->fromPlayer) glColor3f(1.0f * k, 0.2f * k, 0.6f * k);
-    else               glColor3f(1.0f * k, 0.5f * k, 0.1f * k);
+    const float *c = b->fromPlayer ? palette()->player : palette()->enemyShot;
+    glColor3f(c[0] * k, c[1] * k, c[2] * k);
 }
 
 /* Tamanho desenhado da bala (retangulo), independente do raio de colisao. */
@@ -708,6 +731,7 @@ void render(void)
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     if (g.state == STATE_MENU) { ui_menu(); return; }
+    if (g.state == STATE_OPTIONS && g.optionsReturn == STATE_MENU) { ui_options(); return; }   /* opcoes do menu inicial: sem cena */
     set_camera();
 
     glLightfv(GL_LIGHT0, GL_POSITION, lightPos);   /* depois do gluLookAt: fica no mundo */

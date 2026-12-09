@@ -214,7 +214,14 @@ typedef enum {
 } SoundId;
 
 /* ---------- Jogo ---------- */
-typedef enum { STATE_MENU, STATE_PLAYING, STATE_DEAD, STATE_LEVEL_CLEAR, STATE_WIN } GameState;
+typedef enum { STATE_MENU, STATE_PLAYING, STATE_DEAD, STATE_LEVEL_CLEAR, STATE_WIN,
+               STATE_PAUSED, STATE_OPTIONS } GameState;
+
+/* Setas do teclado: o GLUT as entrega por outra funcao; viram codigos acima do ASCII. */
+#define KEY_UP    128
+#define KEY_DOWN  129
+#define KEY_LEFT  130
+#define KEY_RIGHT 131
 
 typedef struct {
     int  keys[256];            /* teclas pressionadas */
@@ -237,6 +244,10 @@ typedef struct {
     float     comboTimer;
     int       levelStartScore; /* pontos ao comecar a fase: reiniciar (R) volta a este valor */
     int       menuSel;         /* fase destacada no menu (0 = primeira) */
+    int       pauseSel;        /* item destacado no menu de pausa */
+    int       optSel;          /* linha destacada no menu de opcoes */
+    int       optCapture;      /* 1 = o menu de opcoes espera a nova tecla da acao em optSel */
+    GameState optionsReturn;   /* para onde o menu de opcoes volta (menu inicial ou pausa) */
 
     int       modifier;        /* gancho da mecanica criativa (0 = nenhuma) */
     int       showShotLines;   /* desenha a reta de cada tiro (tecla T liga/desliga) */
@@ -247,10 +258,44 @@ typedef struct {
 
 extern Game g;
 
+/* ---------- settings.c: teclas, acessibilidade e arquivo de opcoes ---------- */
+typedef enum { ACT_UP, ACT_DOWN, ACT_LEFT, ACT_RIGHT, ACT_DODGE, ACT_EXECUTE, ACT_COUNT } Action;
+#define COLOR_MODES 5       /* normal, protanopia, deuteranopia, tritanopia, alto contraste */
+
+typedef struct {
+    unsigned char keys[ACT_COUNT];   /* tecla de cada acao */
+    int colorMode;                   /* indice da paleta */
+    int enemyRing;                   /* anel no chao sob os personagens */
+    int reduceFlash;                 /* 1 = sem efeitos que piscam */
+    int uiSize;                      /* 0 pequeno, 1 normal, 2 grande */
+} Settings;
+
+/* Cores que dependem do modo (jogador, inimigo, esquiva, tiros e as cores do HUD). */
+typedef struct {
+    float player[3], enemy[3], dodge[3], accent[3], light[3], bad[3], good[3], gold[3], enemyShot[3];
+} Palette;
+
+extern Settings cfg;
+extern const char *settings_path;       /* arquivo gravado a cada mudanca (NULL = nao grava) */
+int  action_down(Action a);             /* a tecla da acao esta apertada? */
+const Palette *palette(void);
+int  key_is_reserved(unsigned char key);
+void key_name(unsigned char key, char *out, int n);
+int  bind_key(Action a, unsigned char key);   /* 0 = tecla reservada; tecla em uso: as duas acoes trocam */
+void settings_defaults(void);
+int  settings_save(const char *path);
+int  settings_load(const char *path);
+int  options_rows(void);
+void options_row_text(int i, char *label, char *value, int n);
+const char *options_message(void);      /* aviso curto (ex.: tecla reservada) ou NULL */
+void options_open(GameState from);      /* abre o menu de opcoes; volta para 'from' ao sair */
+void options_key(unsigned char key);    /* teclas do menu de opcoes */
+
 /* ---------- ui.c: menu, HUD, mira e telas de fim (spritesheet assets/textures/ui.tga) ---------- */
 void ui_init(void);                     /* carrega o spritesheet (depois de criar a janela) */
 void ui_hud(void);                      /* HUD, mira e telas de fim, por cima da cena 3D */
 void ui_menu(void);                     /* menu de selecao de fase */
+void ui_options(void);                  /* menu de opcoes em tela cheia (vindo do menu inicial) */
 int  ui_ready(void);                    /* 1 se o spritesheet carregou (senao o cursor do sistema fica visivel) */
 
 /* ---------- audio.c (A): sons globais e musica ---------- */
@@ -267,7 +312,8 @@ int  level_count(void);                 /* quantas fases existem (tabela LEVELS 
 const char *level_name(int index);
 void game_start_level(int index);       /* carrega a fase; a pontuacao volta a g.levelStartScore */
 void progress_update(void);             /* todos os inimigos mortos: fase concluida ou vitoria */
-void progress_key(unsigned char key);   /* teclas do menu e das telas de fim (nao do jogo em si) */
+void progress_key(unsigned char key);   /* teclas do menu, da pausa e das telas de fim (nao do jogo em si) */
+int  progress_escape(void);             /* Esc conforme o estado; 1 = sair do jogo (so no menu inicial) */
 int  enemies_alive(void);
 
 /* ---------- level.c (A) ---------- */

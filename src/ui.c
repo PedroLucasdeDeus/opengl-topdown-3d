@@ -48,13 +48,15 @@ void ui_init(void)
 /* ---------- desenho basico (projecao em pixels, origem em CIMA a esquerda) ---------- */
 
 static int screenW, screenH, unit;
+static const Palette *pal;          /* paleta do modo de cor atual (ver as cores do HUD mais abaixo) */
 
 static void begin_ui(void)
 {
     screenW = glutGet(GLUT_WINDOW_WIDTH);
     screenH = glutGet(GLUT_WINDOW_HEIGHT);
-    unit = (screenH + 192) / 384;                  /* 768 -> 2, 1080 -> 3, 1440 -> 4 */
+    unit = (screenH + 192) / 384 + (cfg.uiSize - 1);   /* 768 -> 2, 1080 -> 3, 1440 -> 4; opcao: -1, 0 ou +1 */
     if (unit < 1) unit = 1;
+    pal = palette();
     glDisable(GL_LIGHTING);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_CULL_FACE);
@@ -191,11 +193,20 @@ static void hsv(float h, float s, float v, float out[3])
     }
 }
 
-#define PINK   1.00f, 0.20f, 0.60f
-#define CYAN   0.15f, 0.90f, 1.00f
-#define YELLOW 1.00f, 0.85f, 0.20f
+/* As tres cores do HUD vem da paleta do modo de cor escolhido nas opcoes (settings.c): PINK e a
+ * do jogador, CYAN a de destaque e YELLOW a de realce. Os nomes ficam os do modo normal. */
+#define COLOR3(c) (c)[0], (c)[1], (c)[2]
+#define PINK   COLOR3(pal->player)
+#define CYAN   COLOR3(pal->accent)
+#define YELLOW COLOR3(pal->light)
 #define WHITE  1.00f, 1.00f, 1.00f
 #define GRAY   0.55f, 0.55f, 0.62f
+
+/* Efeito que pisca: sempre aceso quando o jogador reduziu os efeitos (acessibilidade). */
+static int flash_on(float period, float duty)
+{
+    return cfg.reduceFlash || fmodf(g.time, period) < period * duty;
+}
 
 /* ---------- HUD ---------- */
 
@@ -300,14 +311,13 @@ static void hud_bottom_left(void)
         int i, pips = pl->ammo < 12 ? pl->ammo : 12;
         snprintf(buf, sizeof buf, "%d", pl->ammo);
         if (pl->ammo > 0) {
-            float blink = pl->ammo <= 3 ? (fmodf(g.time * 4.0f, 1.0f) < 0.5f ? 1.0f : 0.35f) : 1.0f;
+            float blink = (pl->ammo <= 3 && !flash_on(0.25f, 0.5f)) ? 0.35f : 1.0f;
             text(tx, y + 15.0f * unit, buf, 3 * unit, YELLOW, blink);
             for (i = 0; i < pips; i++)
                 draw_icon(ICON_BULLET, tx + text_width(buf, 3 * unit) + 4.0f * unit + i * 3.0f * unit,
                           y + 15.0f * unit, 10.0f * unit, YELLOW, 0.9f);
         } else {
-            text(tx, y + 15.0f * unit, "VAZIA", 3 * unit, 1.0f, 0.25f, 0.25f,
-                 fmodf(g.time * 3.0f, 1.0f) < 0.6f ? 1.0f : 0.4f);
+            text(tx, y + 15.0f * unit, "VAZIA", 3 * unit, COLOR3(pal->bad), flash_on(0.33f, 0.6f) ? 1.0f : 0.4f);
         }
     }
 }
@@ -349,10 +359,10 @@ static void banner(const char *title, const char *line2, const char *hint, float
 {
     int sc = fit_scale(title, 6 * unit);
     float bandH = 12.0f * unit + 7.0f * sc + (line2 ? 25.0f * unit : 0.0f), y = (screenH - bandH) / 2.0f;
-    int glitch = fmodf(g.time, 1.6f) < 0.14f;            /* de vez em quando, a faixa "falha" */
+    int glitch = !cfg.reduceFlash && fmodf(g.time, 1.6f) < 0.14f;   /* de vez em quando, a faixa "falha" */
     float jx = glitch ? (float)unit * (1 + (int)(g.time * 60.0f) % 3) : 0.0f;
     float cx = screenW / 2.0f;
-    float hint_alpha = fmodf(g.time, 1.0f) < 0.7f ? 1.0f : 0.45f;
+    float hint_alpha = flash_on(1.0f, 0.7f) ? 1.0f : 0.45f;
 
     rect(0, 0, (float)screenW, (float)screenH, 0.0f, 0.0f, 0.0f, 0.6f);
     rect(0, y, (float)screenW, bandH, r * 0.55f, g_ * 0.55f, b * 0.55f, 0.92f);
@@ -371,15 +381,18 @@ static void state_screens(void)
 {
     char buf[64];
     if (g.state == STATE_DEAD) {
-        banner("VOCE MORREU", NULL, "R - TENTAR DE NOVO     M - MENU", 1.0f, 0.1f, 0.25f);
+        banner("VOCE MORREU", NULL, "R - TENTAR DE NOVO     M - MENU", COLOR3(pal->bad));
     } else if (g.state == STATE_LEVEL_CLEAR) {
         snprintf(buf, sizeof buf, "PONTOS: %d", g.score);
-        banner("FASE CONCLUIDA", buf, "ENTER - PROXIMA FASE     M - MENU", 0.1f, 0.8f, 1.0f);
+        banner("FASE CONCLUIDA", buf, "ENTER - PROXIMA FASE     M - MENU", COLOR3(pal->good));
     } else if (g.state == STATE_WIN) {
         snprintf(buf, sizeof buf, "PONTOS: %d", g.score);
-        banner("VOCE VENCEU", buf, "ENTER - VOLTAR AO MENU", 1.0f, 0.75f, 0.1f);
+        banner("VOCE VENCEU", buf, "ENTER - VOLTAR AO MENU", COLOR3(pal->gold));
     }
 }
+
+static void pause_panel(void);
+static void options_panel(void);
 
 void ui_hud(void)
 {
@@ -390,8 +403,13 @@ void ui_hud(void)
     hud_top_right();
     hud_bottom_left();
     hud_bottom_right();
-    if (g.state == STATE_PLAYING) crosshair();
+    if (g.state == STATE_PLAYING) {
+        crosshair();
+        text_center(screenW / 2.0f, screenH - 6.0f * unit - 7.0f * unit, "ESC - PAUSA", unit, GRAY, 0.7f);
+    }
     state_screens();
+    if (g.state == STATE_PAUSED) pause_panel();
+    if (g.state == STATE_OPTIONS) { rect(0, 0, (float)screenW, (float)screenH, 0.0f, 0.0f, 0.0f, 0.72f); options_panel(); }
     end_ui();
 }
 
@@ -433,8 +451,9 @@ void ui_menu(void)
     cx = screenW / 2.0f;
     sc = fit_scale(GAME_TITLE, 5 * unit);
     hsv(0.92f + 0.05f * sinf(t * 1.5f), 0.85f, 1.0f, c);                 /* titulo: rosa que respira para o roxo */
+    if (cfg.colorMode != 0) { c[0] = pal->player[0]; c[1] = pal->player[1]; c[2] = pal->player[2]; }   /* daltonismo: cor da paleta */
     {
-        float jx = (fmodf(t, 2.2f) < 0.12f) ? 2.0f * unit : 0.0f;       /* falha rapida de vez em quando */
+        float jx = (!cfg.reduceFlash && fmodf(t, 2.2f) < 0.12f) ? 2.0f * unit : 0.0f;       /* falha rapida de vez em quando */
         text_raw(cx - text_width(GAME_TITLE, sc) / 2.0f + sc + jx, 20.0f * unit + sc, GAME_TITLE, sc, CYAN, 0.6f);
         text(cx - text_width(GAME_TITLE, sc) / 2.0f, 20.0f * unit, GAME_TITLE, sc, c[0], c[1], c[2], 1.0f);
     }
@@ -446,7 +465,8 @@ void ui_menu(void)
     for (i = 0; i < n; i++) {
         int sel = (i == g.menuSel);
         float x = cx - rowW / 2.0f, ry = y + i * (rowH + 3.0f * unit);
-        rect(x, ry, rowW, rowH, sel ? 1.0f : 0.0f, sel ? 0.2f : 0.0f, sel ? 0.6f : 0.0f, sel ? 0.55f : 0.45f);
+        if (sel) rect(x, ry, rowW, rowH, PINK, 0.55f);
+        else     rect(x, ry, rowW, rowH, 0.0f, 0.0f, 0.0f, 0.45f);
         if (sel) {
             rect(x, ry, 2.0f * unit, rowH, PINK, 1.0f);
             draw_icon(ICON_ARROW, x + 4.0f * unit + 1.5f * unit * sinf(t * 8.0f), ry + 3.0f * unit, 12.0f * unit, CYAN, 1.0f);
@@ -458,10 +478,86 @@ void ui_menu(void)
     }
 
     {
-        const char *help = "W/S OU 1-9 ESCOLHEM    ENTER COMECA    ESC SAI";
+        const char *help = "W/S OU 1-9 ESCOLHEM   ENTER COMECA   O OPCOES   ESC SAI";
         text_center(cx, screenH - 14.0f * unit, help, fit_scale(help, unit * 2), GRAY, 1.0f);
     }
     end_ui();
 }
 
 int ui_ready(void) { return atlasOk; }
+
+/* ---------- pausa e opcoes ---------- */
+
+/* Linha de menu: rotulo a esquerda e valor a direita ('waiting' = esperando uma tecla: pisca). */
+static void menu_row(float x, float y, float w, float h, int sel, int sc,
+                     const char *label, const char *value, int waiting)
+{
+    float ty = y + (h - 7.0f * sc) / 2.0f;
+    if (sel) { rect(x, y, w, h, PINK, 0.55f); rect(x, y, 2.0f * unit, h, PINK, 1.0f); }
+    else       rect(x, y, w, h, 0.0f, 0.0f, 0.0f, 0.5f);
+    if (sel) text(x + 6.0f * unit, ty, label, sc, WHITE, 1.0f);
+    else     text(x + 6.0f * unit, ty, label, sc, 0.75f, 0.75f, 0.8f, 1.0f);
+    if (value && value[0]) {
+        float vx = x + w - 6.0f * unit - text_width(value, sc);
+        if (waiting) text(vx, ty, value, sc, YELLOW, flash_on(0.5f, 0.6f) ? 1.0f : 0.5f);
+        else         text(vx, ty, value, sc, CYAN, 1.0f);
+    }
+}
+
+static void pause_panel(void)
+{
+    static const char *const ITEMS[] = { "CONTINUAR", "OPCOES", "REINICIAR FASE", "MENU PRINCIPAL" };
+    int n = 4, i, tsc = fit_scale("PAUSA", 6 * unit), sc = 2 * unit;
+    float rowH = 7.0f * sc + 6.0f * unit, gap = 3.0f * unit, w = screenW * 0.42f;
+    float total = 7.0f * tsc + 12.0f * unit + n * (rowH + gap);
+    float y = (screenH - total) / 2.0f, x = (screenW - w) / 2.0f;
+
+    rect(0, 0, (float)screenW, (float)screenH, 0.0f, 0.0f, 0.0f, 0.65f);
+    text_center(screenW / 2.0f, y, "PAUSA", tsc, PINK, 1.0f);
+    y += 7.0f * tsc + 12.0f * unit;
+    for (i = 0; i < n; i++)
+        menu_row(x, y + i * (rowH + gap), w, rowH, i == g.pauseSel, sc, ITEMS[i], NULL, 0);
+    {
+        const char *help = "W/S ESCOLHE   ENTER CONFIRMA   ESC OU P CONTINUA";
+        text_center(screenW / 2.0f, y + n * (rowH + gap) + 4.0f * unit, help, fit_scale(help, unit), GRAY, 1.0f);
+    }
+}
+
+static void options_panel(void)
+{
+    static const char *const SAMPLE = "MOVER PARA ESQUERDA    APERTE UMA TECLA";
+    char label[48], value[48];
+    int n = options_rows(), i, tsc = 4 * unit, sc = unit * 3 / 2;
+    float panelW = screenW * 0.86f, x = (screenW - panelW) / 2.0f, gap = unit, rowH, total, y;
+    const char *help = "W/S ESCOLHE   A/D MUDA   ENTER ALTERA   ESC VOLTA";
+    const char *msg = options_message();
+
+    if (sc < 1) sc = 1;
+    while (sc > 1 && text_width(SAMPLE, sc) + 12.0f * unit > panelW) sc--;
+    for (;;) {                                           /* diminui ate caber na altura da janela */
+        rowH = 7.0f * sc + 6.0f * unit;
+        total = 7.0f * tsc + 8.0f * unit + n * (rowH + gap) + 18.0f * unit;
+        if (total <= screenH - 6.0f * unit || sc <= 1) break;
+        sc--;
+    }
+    y = (screenH - total) / 2.0f;
+    if (y < 2.0f * unit) y = 2.0f * unit;
+    text_center(screenW / 2.0f, y, "OPCOES", tsc, PINK, 1.0f);
+    y += 7.0f * tsc + 8.0f * unit;
+    for (i = 0; i < n; i++) {
+        options_row_text(i, label, value, sizeof label);
+        menu_row(x, y + i * (rowH + gap), panelW, rowH, i == g.optSel, sc, label, value, g.optCapture && i == g.optSel);
+    }
+    y += n * (rowH + gap) + 3.0f * unit;
+    if (msg) text_center(screenW / 2.0f, y, msg, unit * 2, COLOR3(pal->bad), 1.0f);
+    else     text_center(screenW / 2.0f, y, help, fit_scale(help, unit), GRAY, 1.0f);
+}
+
+void ui_options(void)
+{
+    if (!atlasOk) return;
+    begin_ui();
+    menu_background();
+    options_panel();
+    end_ui();
+}
