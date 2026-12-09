@@ -248,7 +248,7 @@ typedef struct {
     Vec2 mouseWorld;           /* mouse projetado no chao */
     int  mouseLeft, mouseRight;
     int  mouseX, mouseY;       /* mouse na janela, em pixels (a camera de olhar usa) */
-    int  look;                 /* Shift segurado: a camera avanca para onde o mouse aponta */
+    int  look;                 /* Shift segurado (ou Q, em keys): a camera avanca para onde o mouse aponta */
 } Input;
 
 typedef struct {

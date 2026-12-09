@@ -9,7 +9,7 @@
 /* Camera inclinada que segue o jogador (visao de cima, olhando um pouco para frente). */
 #define CAM_HEIGHT 14.0f
 #define CAM_BACK    7.0f
-#define CAM_LOOK_DIST   5.0f   /* Shift: quanto a camera avanca (celulas) com o mouse na borda */
+#define CAM_LOOK_DIST   5.0f   /* Shift ou Q: quanto a camera avanca (celulas) com o mouse na borda */
 #define CAM_LOOK_SMOOTH 0.12f  /* fracao do caminho que a camera anda por quadro (suaviza) */
 
 static GLdouble mvMatrix[16], projMatrix[16];
@@ -50,7 +50,8 @@ static void set_camera(void)
     {
         static float offX = 0, offZ = 0;
         float tx = 0, tz = 0, cx, cz;
-        if (g.input.look && g.state == STATE_PLAYING) {
+        /* Shift, ou Q (o GLUT do macOS nao entrega o Shift; Q funciona em todo sistema) */
+        if ((g.input.look || g.input.keys['q']) && g.state == STATE_PLAYING) {
             tx = (g.input.mouseX - w * 0.5f) / (w * 0.5f);
             tz = (g.input.mouseY - h * 0.5f) / (h * 0.5f);   /* mouse para baixo = +z (para a camera) */
             if (tx < -1) tx = -1;
