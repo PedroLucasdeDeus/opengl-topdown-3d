@@ -34,10 +34,10 @@ typedef struct {
 } SoundInfo;
 
 static const SoundInfo SOUNDS[SND_COUNT] = {
-    [SND_PISTOL]    = { "audio/pistol.wav",    0.8f },
-    [SND_SHOTGUN]   = { "audio/shotgun.wav",   0.9f },
-    [SND_RIFLE]     = { "audio/rifle.wav",     0.6f },
-    [SND_BAT_SWING] = { "audio/tacoswing.wav", 0.7f },
+    [SND_PISTOL]    = { "audio/pistol.wav",    0.5f },
+    [SND_SHOTGUN]   = { "audio/shotgun.wav",   0.6f },
+    [SND_RIFLE]     = { "audio/rifle.wav",     0.2f },
+    [SND_BAT_SWING] = { "audio/tacoswing.wav", 0.6f },
     [SND_BAT_HIT]   = { "audio/taco.flac",     1.0f },
     [SND_PUNCH]     = { "audio/punch.flac",    1.0f },
     [SND_EXECUTE]   = { "audio/execute.flac",  1.0f },
