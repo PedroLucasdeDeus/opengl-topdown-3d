@@ -220,6 +220,7 @@ typedef struct {
     int  keys[256];            /* teclas pressionadas */
     Vec2 mouseWorld;           /* mouse projetado no chao */
     int  mouseLeft, mouseRight;
+    int  mouseX, mouseY;       /* mouse em pixels da janela (origem em cima a esquerda): a mira do ui.c */
 } Input;
 
 typedef struct {
@@ -245,6 +246,12 @@ typedef struct {
 } Game;
 
 extern Game g;
+
+/* ---------- ui.c: menu, HUD, mira e telas de fim (spritesheet assets/textures/ui.tga) ---------- */
+void ui_init(void);                     /* carrega o spritesheet (depois de criar a janela) */
+void ui_hud(void);                      /* HUD, mira e telas de fim, por cima da cena 3D */
+void ui_menu(void);                     /* menu de selecao de fase */
+int  ui_ready(void);                    /* 1 se o spritesheet carregou (senao o cursor do sistema fica visivel) */
 
 /* ---------- audio.c (A): sons globais e musica ---------- */
 int  audio_init(void);                  /* 1 = ok; sem dispositivo de som o jogo segue mudo */

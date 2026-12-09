@@ -16,6 +16,7 @@ static GLint    viewport[4];
 void render_init(void)
 {
     anim_init();                      /* modelos e animacoes dos personagens (glm) */
+    ui_init();                        /* spritesheet da interface (ui.c) */
     glClearColor(0.05f, 0.04f, 0.09f, 1.0f);
     glEnable(GL_DEPTH_TEST);          /* visibilidade: z-buffer */
     glEnable(GL_CULL_FACE);           /* visibilidade: back-face culling */
@@ -696,136 +697,6 @@ static void draw_shots(void)
     }
 }
 
-static const char *weapon_name(WeaponType w)
-{
-    switch (w) {
-    case WEAPON_BAT:     return "Taco";
-    case WEAPON_PISTOL:  return "Pistola";
-    case WEAPON_SHOTGUN: return "Escopeta";
-    case WEAPON_RIFLE:   return "Rifle";
-    case WEAPON_KNIFE:   return "Faca";
-    default:             return "Punhos";
-    }
-}
-
-/* ---------- texto 2D (HUD, menu e telas de fim) ---------- */
-
-/* Liga a projecao ortografica em pixels (origem embaixo a esquerda), sem luz e sem z-buffer. */
-static void begin_2d(int w, int h)
-{
-    glDisable(GL_LIGHTING);
-    glDisable(GL_DEPTH_TEST);
-    glMatrixMode(GL_PROJECTION);
-    glPushMatrix();
-    glLoadIdentity();
-    gluOrtho2D(0, w, 0, h);
-    glMatrixMode(GL_MODELVIEW);
-    glPushMatrix();
-    glLoadIdentity();
-}
-
-static void end_2d(void)
-{
-    glPopMatrix();
-    glMatrixMode(GL_PROJECTION);
-    glPopMatrix();
-    glMatrixMode(GL_MODELVIEW);
-    glEnable(GL_DEPTH_TEST);
-    glEnable(GL_LIGHTING);
-}
-
-static void draw_text(int x, int y, float r, float gr, float b, const char *s)
-{
-    glColor3f(r, gr, b);
-    glRasterPos2i(x, y);
-    glutBitmapString(GLUT_BITMAP_HELVETICA_18, (const unsigned char *)s);
-}
-
-/* Largura do texto em pixels, para centralizar. */
-static int text_width(const char *s)
-{
-    return glutBitmapLength(GLUT_BITMAP_HELVETICA_18, (const unsigned char *)s);
-}
-
-static void draw_centered(int w, int y, float r, float gr, float b, const char *s)
-{
-    draw_text((w - text_width(s)) / 2, y, r, gr, b, s);
-}
-
-/* Escurece a cena atras das telas de fim para o texto ler bem. */
-static void dim_screen(int w, int h)
-{
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glColor4f(0.0f, 0.0f, 0.0f, 0.65f);
-    glBegin(GL_QUADS);
-    glVertex2i(0, 0); glVertex2i(w, 0); glVertex2i(w, h); glVertex2i(0, h);
-    glEnd();
-    glDisable(GL_BLEND);
-}
-
-static void draw_hud(void)
-{
-    char buf[128];
-    int w = glutGet(GLUT_WINDOW_WIDTH), h = glutGet(GLUT_WINDOW_HEIGHT);
-    const Entity *pl = &g.player;
-
-    if (weapon_is_ranged(pl->weapon))
-        snprintf(buf, sizeof buf, "Arma: %s (%d)   Pontos: %d", weapon_name(pl->weapon), pl->ammo, g.score);
-    else
-        snprintf(buf, sizeof buf, "Arma: %s   Pontos: %d", weapon_name(pl->weapon), g.score);
-
-    begin_2d(w, h);
-    draw_text(12, h - 26, 1.0f, 1.0f, 1.0f, buf);
-
-    snprintf(buf, sizeof buf, "Fase %d - %s   Inimigos: %d/%d", g.levelIndex + 1,
-             level_name(g.levelIndex), enemies_alive(), g.enemyCount);
-    draw_text(12, h - 52, 0.8f, 0.8f, 1.0f, buf);
-
-    if (pl->dodgeCooldown > 0)
-        snprintf(buf, sizeof buf, "Esquiva [E]: %.1f s", pl->dodgeCooldown);
-    else
-        snprintf(buf, sizeof buf, "Esquiva [E]: pronta");
-    if (pl->dodgeCooldown > 0) draw_text(12, h - 78, 0.6f, 0.6f, 0.6f, buf);
-    else                       draw_text(12, h - 78, 0.6f, 0.95f, 1.0f, buf);
-
-    if (g.state == STATE_DEAD) {
-        dim_screen(w, h);
-        draw_centered(w, h / 2 + 20, 1.0f, 0.3f, 0.3f, "Voce morreu");
-        draw_centered(w, h / 2 - 12, 1.0f, 1.0f, 1.0f, "R para reiniciar a fase   |   M para o menu");
-    } else if (g.state == STATE_LEVEL_CLEAR) {
-        snprintf(buf, sizeof buf, "Fase %d concluida!   Pontos: %d", g.levelIndex + 1, g.score);
-        dim_screen(w, h);
-        draw_centered(w, h / 2 + 20, 0.2f, 1.0f, 1.0f, buf);
-        draw_centered(w, h / 2 - 12, 1.0f, 1.0f, 1.0f, "Enter para a proxima fase   |   M para o menu");
-    } else if (g.state == STATE_WIN) {
-        snprintf(buf, sizeof buf, "Voce venceu!   Pontos: %d", g.score);
-        dim_screen(w, h);
-        draw_centered(w, h / 2 + 20, 1.0f, 0.8f, 0.2f, buf);
-        draw_centered(w, h / 2 - 12, 1.0f, 1.0f, 1.0f, "Enter para voltar ao menu");
-    }
-    end_2d();
-}
-
-/* Menu de selecao de fase: lista as fases da tabela do progress.c. */
-static void draw_menu(void)
-{
-    char buf[96];
-    int i, w = glutGet(GLUT_WINDOW_WIDTH), h = glutGet(GLUT_WINDOW_HEIGHT);
-
-    begin_2d(w, h);
-    draw_centered(w, h - 140, 1.0f, 0.2f, 0.6f, "TOP-DOWN 3D");
-    draw_centered(w, h - 175, 0.8f, 0.8f, 1.0f, "Escolha a fase");
-    for (i = 0; i < level_count(); i++) {
-        int sel = (i == g.menuSel);
-        snprintf(buf, sizeof buf, "%s%d - %s", sel ? "> " : "  ", i + 1, level_name(i));
-        if (sel) draw_centered(w, h - 230 - i * 34, 0.2f, 1.0f, 1.0f, buf);
-        else     draw_centered(w, h - 230 - i * 34, 0.7f, 0.7f, 0.7f, buf);
-    }
-    draw_centered(w, 70, 0.6f, 0.6f, 0.6f, "W/S ou 1-9 escolhem   |   Enter comeca   |   Esc sai");
-    end_2d();
-}
-
 void render(void)
 {
     /* Luz principal: branca quente, sobre o jogador (mostra as cores reais dos materiais).
@@ -836,7 +707,7 @@ void render(void)
     GLfloat accentCol[] = { 0.30f, 0.06f, 0.22f, 1.0f };
 
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    if (g.state == STATE_MENU) { draw_menu(); return; }
+    if (g.state == STATE_MENU) { ui_menu(); return; }
     set_camera();
 
     glLightfv(GL_LIGHT0, GL_POSITION, lightPos);   /* depois do gluLookAt: fica no mundo */
@@ -852,7 +723,7 @@ void render(void)
     draw_enemies();
     draw_player();
     draw_shots();
-    draw_hud();
+    ui_hud();
 }
 
 /* Projeta o pixel do mouse no plano do chao (y = 0): raio do plano proximo ao distante. */
