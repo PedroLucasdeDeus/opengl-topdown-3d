@@ -569,18 +569,16 @@ static int draw_execution(const Entity *pl)
     return ok;
 }
 
-/* Esquiva: rastro de tres copias transparentes para tras e o personagem inteiro (corpo e pernas)
- * inclinado para a frente, como num mergulho: sobe ate DODGE_LEAN_DEG no meio e volta a ficar de pe,
- * sem virar de cabeca para baixo. O corpo fica azul claro enquanto vale a invulnerabilidade (i-frames).
- * O draw_character desenha na posicao do mundo, entao a inclinacao usa o pivo no quadril: leva o pivo
- * para a origem, inclina e traz de volta. As pernas continuam correndo (o walkPhase avanca na esquiva). */
-#define DODGE_LEAN_DEG 65.0f
+/* Esquiva: rastro de tres copias transparentes para tras e o personagem inteiro numa cambalhota
+ * ao longo da direcao da esquiva, com o corpo azul claro enquanto vale a invulnerabilidade
+ * (i-frames). O personagem (draw_character) desenha na posicao do mundo, entao o giro usa o
+ * pivo no meio do corpo: leva o pivo para a origem, gira e traz de volta. */
 #define DODGE_PIVOT_Y 0.45f
 
 static void draw_dodge(const Entity *pl)
 {
     float elapsed = pl->actionDuration - pl->actionTimer;
-    float lean = DODGE_LEAN_DEG * sinf(3.14159265f * elapsed / pl->actionDuration);   /* 0 -> pico -> 0 */
+    float roll = 360.0f * elapsed / pl->actionDuration;
     int k;
 
     glPushAttrib(GL_ENABLE_BIT | GL_COLOR_BUFFER_BIT | GL_CURRENT_BIT);
@@ -598,7 +596,7 @@ static void draw_dodge(const Entity *pl)
 
     glPushMatrix();
     glTranslatef(pl->pos.x, DODGE_PIVOT_Y, pl->pos.y);
-    glRotatef(lean, pl->dodgeDir.y, 0, -pl->dodgeDir.x);         /* inclina o corpo para a frente */
+    glRotatef(roll, pl->dodgeDir.y, 0, -pl->dodgeDir.x);         /* cambalhota ao longo da direcao */
     glTranslatef(-pl->pos.x, -DODGE_PIVOT_Y, -pl->pos.y);
     if (elapsed < DODGE_IFRAMES) draw_character(pl, 0, 0.6f, 0.95f, 1.0f);   /* azul claro: invulneravel */
     else                         draw_character(pl, 0, 1.0f, 0.2f, 0.6f);
