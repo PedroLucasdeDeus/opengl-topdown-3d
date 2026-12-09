@@ -3,6 +3,8 @@
  * Formato do arquivo: o mapa, uma linha "---" e (opcional) as rotas de patrulha.
  *
  *   Estrutura   #  parede      +  porta      @  jogador
+ *               %  janela: barra o movimento como parede, mas tiro, visao e arma arremessada
+ *                  passam (como por cima de um movel baixo); emenda com as paredes vizinhas
  *               espaco = vazio (fora do mapa): para fases que nao sao retangulares. Bloqueia
  *               tudo e nao e desenhado; o fim de uma linha mais curta tambem vira vazio.
  *   Armas       1 2 3 4 5  arma no chao (taco / pistola / escopeta / rifle / faca)
@@ -33,13 +35,14 @@ Vec2 tile_center(int tx, int ty)
     return p;
 }
 
-/* Bloqueia o movimento: parede, porta fechada, movel e fora do mapa. */
+/* Bloqueia o movimento: parede, janela, porta fechada, movel e fora do mapa. */
 int level_is_solid(const Level *lv, int tx, int ty)
 {
     int i;
     if (tx < 0 || ty < 0 || tx >= lv->w || ty >= lv->h) return 1;
     if (lv->tiles[ty][tx] == TILE_WALL) return 1;
     if (lv->tiles[ty][tx] == TILE_VOID) return 1;
+    if (lv->tiles[ty][tx] == TILE_WINDOW) return 1;
     if (lv->tiles[ty][tx] == TILE_PROP) return 1;
     if (lv->tiles[ty][tx] == TILE_DOOR) {
         for (i = 0; i < lv->doorCount; i++)
@@ -50,10 +53,11 @@ int level_is_solid(const Level *lv, int tx, int ty)
     return 0;
 }
 
-/* Bloqueia tiro e visao: igual ao level_is_solid, exceto o movel baixo (passa por cima). */
+/* Bloqueia tiro e visao: igual ao level_is_solid, exceto o movel baixo e a janela (passam). */
 int level_blocks_sight(const Level *lv, int tx, int ty)
 {
     if (!level_is_solid(lv, tx, ty)) return 0;
+    if (lv->tiles[ty][tx] == TILE_WINDOW) return 0;
     if (lv->tiles[ty][tx] == TILE_PROP) return prop_info(lv->propKind[ty][tx])->tall;
     return 1;
 }
@@ -135,11 +139,12 @@ static void fill_floors(Level *lv)
         for (y = 0; y < lv->h; y++)
             for (x = 0; x < lv->w; x++) {
                 if (lv->floorKind[y][x] != FLOOR_UNSET || lv->tiles[y][x] == TILE_WALL ||
-                    lv->tiles[y][x] == TILE_VOID) continue;
+                    lv->tiles[y][x] == TILE_VOID || lv->tiles[y][x] == TILE_WINDOW) continue;
                 for (k = 0; k < 4; k++) {
                     int nx = x + DX[k], ny = y + DY[k];
                     if (nx < 0 || ny < 0 || nx >= lv->w || ny >= lv->h) continue;
                     if (lv->tiles[ny][nx] == TILE_WALL || lv->tiles[ny][nx] == TILE_VOID ||
+                        lv->tiles[ny][nx] == TILE_WINDOW ||
                         lv->floorKind[ny][nx] == FLOOR_UNSET) continue;
                     lv->floorKind[y][x] = lv->floorKind[ny][nx];
                     changed = 1;
@@ -219,6 +224,9 @@ int level_load(Level *lv, const char *path)
                 lv->floorKind[row][x] = 0;
             } else if (c == '#') {
                 lv->tiles[row][x] = TILE_WALL;
+                lv->floorKind[row][x] = 0;
+            } else if (c == '%') {
+                lv->tiles[row][x] = TILE_WINDOW;
                 lv->floorKind[row][x] = 0;
             } else if (c == '+') {
                 lv->tiles[row][x] = TILE_DOOR;

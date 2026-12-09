@@ -104,7 +104,8 @@ static void draw_floor(void)
             GLuint tex;
             const float *col;
             int k, rot;
-            if (g.level.tiles[z][x] == TILE_WALL || g.level.tiles[z][x] == TILE_VOID) continue;
+            if (g.level.tiles[z][x] == TILE_WALL || g.level.tiles[z][x] == TILE_VOID ||
+                g.level.tiles[z][x] == TILE_WINDOW) continue;
             fl = floor_info(g.level.floorKind[z][x]);
             col = ((x + z) & 1) ? fl->colorA : fl->colorB;
             tex = fl->texture ? get_texture(fl->texture, 1) : 0;
@@ -151,7 +152,8 @@ static void wall_tint(int x, int z, float out[3])
         int nx = x + DX[d], nz = z + DZ[d];
         const FloorInfo *fl;
         if (nx < 0 || nz < 0 || nx >= g.level.w || nz >= g.level.h) continue;
-        if (g.level.tiles[nz][nx] == TILE_WALL || g.level.tiles[nz][nx] == TILE_VOID) continue;
+        if (g.level.tiles[nz][nx] == TILE_WALL || g.level.tiles[nz][nx] == TILE_VOID ||
+            g.level.tiles[nz][nx] == TILE_WINDOW) continue;
         fl = floor_info(g.level.floorKind[nz][nx]);
         for (c = 0; c < 3; c++) {                                /* mistura a cor do piso com cinza e clareia */
             float v = (fl->colorA[c] * 0.65f + 0.50f * 0.35f) * 1.55f;
@@ -161,8 +163,10 @@ static void wall_tint(int x, int z, float out[3])
     }
 }
 
-/* Um lado da parede: d = 0 (+x), 1 (-x), 2 (+z), 3 (-z). Anti-horario visto de fora (back-face culling). */
-static void wall_side(int d, float x0, float z0, float x1, float z1)
+/* Um lado da parede, de y0 a y1: d = 0 (+x), 1 (-x), 2 (+z), 3 (-z). Anti-horario visto de
+ * fora (back-face culling). A textura segue a altura, entao o peitoril da janela e a parede
+ * mostram os tijolos na mesma escala. */
+static void wall_side_h(int d, float x0, float z0, float x1, float z1, float y0, float y1)
 {
     static const float NX[4] = { 1, -1, 0, 0 }, NZ[4] = { 0, 0, 1, -1 };
     float ax, az, bx, bz;                                         /* ponta esquerda (a) e direita (b) vistas de fora */
@@ -172,11 +176,82 @@ static void wall_side(int d, float x0, float z0, float x1, float z1)
     else             { ax = x1; az = z0; bx = x0; bz = z0; }
     glNormal3f(NX[d], 0, NZ[d]);
     glBegin(GL_QUADS);
-    glTexCoord2f(0, 0);           glVertex3f(ax, 0, az);
-    glTexCoord2f(1, 0);           glVertex3f(bx, 0, bz);
-    glTexCoord2f(1, WALL_HEIGHT); glVertex3f(bx, WALL_HEIGHT, bz);
-    glTexCoord2f(0, WALL_HEIGHT); glVertex3f(ax, WALL_HEIGHT, az);
+    glTexCoord2f(0, y0); glVertex3f(ax, y0, az);
+    glTexCoord2f(1, y0); glVertex3f(bx, y0, bz);
+    glTexCoord2f(1, y1); glVertex3f(bx, y1, bz);
+    glTexCoord2f(0, y1); glVertex3f(ax, y1, az);
     glEnd();
+}
+
+static void wall_side(int d, float x0, float z0, float x1, float z1)
+{
+    wall_side_h(d, x0, z0, x1, z1, 0.0f, WALL_HEIGHT);
+}
+
+/* Tampo plano na altura y (parede, peitoril, travessa), sem textura. */
+static void flat_top(float x0, float z0, float x1, float z1, float y)
+{
+    glNormal3f(0, 1, 0);
+    glBegin(GL_QUADS);
+    glVertex3f(x0, y, z0);
+    glVertex3f(x0, y, z1);
+    glVertex3f(x1, y, z1);
+    glVertex3f(x1, y, z0);
+    glEnd();
+}
+
+/* ---------- Janela (%) ----------
+ * Parede baixa (peitoril, mesma textura e cor da parede) + vidro fino ate a altura da parede
+ * + travessa no topo, com a cor do tampo da parede. O vidro e a travessa vao de uma ponta a
+ * outra da celula, na linha das paredes vizinhas: de cima, a travessa continua o tampo da
+ * parede e a janela parece um trecho da parede com vidro. Peitoril abaixo da bala (1,0) e do
+ * balcao (0,9), para mostrar que tiro e visao passam por cima. */
+#define SILL_HEIGHT  0.55f
+#define FRAME_THICK  0.18f   /* largura da travessa (vista de cima) */
+#define FRAME_HEIGHT 0.12f
+#define GLASS_THICK  0.06f
+
+static int is_wall_like(int x, int z)
+{
+    if (x < 0 || z < 0 || x >= g.level.w || z >= g.level.h) return 0;
+    return g.level.tiles[z][x] == TILE_WALL || g.level.tiles[z][x] == TILE_WINDOW ||
+           g.level.tiles[z][x] == TILE_DOOR;
+}
+
+/* 1 = a janela corre ao longo de x (paredes a esquerda/direita), 0 = ao longo de z. */
+static int window_along_x(int x, int z)
+{
+    if (is_wall_like(x - 1, z) || is_wall_like(x + 1, z)) return 1;
+    if (is_wall_like(x, z - 1) || is_wall_like(x, z + 1)) return 0;
+    return 1;
+}
+
+/* Caixa de y0 a y1 ao longo da janela (comprimento 1 celula, largura 'thick'). */
+static void window_bar(int x, int z, float thick, float y0, float y1)
+{
+    glPushMatrix();
+    glTranslatef(x + 0.5f, (y0 + y1) / 2, z + 0.5f);
+    if (window_along_x(x, z)) glScalef(1.0f, y1 - y0, thick);
+    else                      glScalef(thick, y1 - y0, 1.0f);
+    glutSolidCube(1.0);
+    glPopMatrix();
+}
+
+/* Vidros: depois de tudo que e opaco, transparentes e sem escrever no z-buffer (o que esta
+ * atras continua aparecendo). */
+static void draw_window_glass(void)
+{
+    int x, z;
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glColor4f(0.65f, 0.90f, 1.0f, 0.50f);
+    for (z = 0; z < g.level.h; z++)
+        for (x = 0; x < g.level.w; x++)
+            if (g.level.tiles[z][x] == TILE_WINDOW)
+                window_bar(x, z, GLASS_THICK, SILL_HEIGHT, WALL_HEIGHT - FRAME_HEIGHT);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
 }
 
 static void draw_walls(void)
@@ -187,6 +262,23 @@ static void draw_walls(void)
     for (z = 0; z < g.level.h; z++)
         for (x = 0; x < g.level.w; x++) {
             float c[3];
+            if (g.level.tiles[z][x] == TILE_WINDOW) {           /* peitoril + travessa */
+                wall_tint(x, z, c);
+                if (tex) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, tex); }
+                glColor3fv(c);
+                for (d = 0; d < 4; d++) {
+                    int nx = x + DX[d], nz = z + DZ[d];
+                    if (nx < 0 || nz < 0 || nx >= g.level.w || nz >= g.level.h) continue;
+                    if (g.level.tiles[nz][nx] == TILE_WALL || g.level.tiles[nz][nx] == TILE_VOID ||
+                        g.level.tiles[nz][nx] == TILE_WINDOW) continue;
+                    wall_side_h(d, (float)x, (float)z, x + 1.0f, z + 1.0f, 0.0f, SILL_HEIGHT);
+                }
+                glDisable(GL_TEXTURE_2D);
+                glColor3f(c[0] * 0.55f, c[1] * 0.55f, c[2] * 0.55f);
+                flat_top((float)x, (float)z, x + 1.0f, z + 1.0f, SILL_HEIGHT);
+                window_bar(x, z, FRAME_THICK, WALL_HEIGHT - FRAME_HEIGHT, WALL_HEIGHT);
+                continue;
+            }
             if (g.level.tiles[z][x] != TILE_WALL) continue;
             wall_tint(x, z, c);
             if (tex) { glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, tex); }
@@ -200,13 +292,7 @@ static void draw_walls(void)
             }
             glDisable(GL_TEXTURE_2D);
             glColor3f(c[0] * 0.55f, c[1] * 0.55f, c[2] * 0.55f); /* tampo da parede: liso e mais escuro */
-            glNormal3f(0, 1, 0);
-            glBegin(GL_QUADS);
-            glVertex3f((float)x, WALL_HEIGHT, (float)z);
-            glVertex3f((float)x, WALL_HEIGHT, z + 1.0f);
-            glVertex3f(x + 1.0f, WALL_HEIGHT, z + 1.0f);
-            glVertex3f(x + 1.0f, WALL_HEIGHT, (float)z);
-            glEnd();
+            flat_top((float)x, (float)z, x + 1.0f, z + 1.0f, WALL_HEIGHT);
         }
 }
 
@@ -852,6 +938,7 @@ void render(void)
     draw_enemies();
     draw_player();
     draw_shots();
+    draw_window_glass();               /* transparente: depois de tudo que e opaco */
     draw_hud();
 }
 
