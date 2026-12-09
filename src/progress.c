@@ -25,19 +25,14 @@ static const LevelInfo LEVELS[] = {
     { "assets/levels/fase1.txt", "Casa" },
     { "assets/levels/fase2.txt", "Restaurante" },
     { "assets/levels/fase3.txt", "Boate" },
-    /* a ultima linha e a fase secreta: fica fora do menu e abre com Y no modo dificil */
-    { "assets/levels/EL_INFIERNO.txt", "EL INFIERNO" },
 };
-#define LEVEL_ALL    ((int)(sizeof LEVELS / sizeof LEVELS[0]))
-#define LEVEL_TOTAL  (LEVEL_ALL - 1)     /* fases do menu */
-#define SECRET_LEVEL (LEVEL_ALL - 1)
+#define LEVEL_TOTAL ((int)(sizeof LEVELS / sizeof LEVELS[0]))
 
-int level_count(void)  { return LEVEL_TOTAL; }
-int level_secret(void) { return SECRET_LEVEL; }
+int level_count(void) { return LEVEL_TOTAL; }
 
 const char *level_name(int index)
 {
-    return (index >= 0 && index < LEVEL_ALL) ? LEVELS[index].name : "";
+    return (index >= 0 && index < LEVEL_TOTAL) ? LEVELS[index].name : "";
 }
 
 /* Carrega a fase 'index' e poe o jogo em andamento. O jogador comeca desarmado (punho).
@@ -45,7 +40,7 @@ const char *level_name(int index)
  * ganha pontos de graca, e passar de fase acumula (ver progress_key). */
 void game_start_level(int index)
 {
-    if (index < 0 || index >= LEVEL_ALL || !level_load(&g.level, LEVELS[index].file)) {
+    if (index < 0 || index >= LEVEL_TOTAL || !level_load(&g.level, LEVELS[index].file)) {
         fprintf(stderr, "Nao foi possivel carregar a fase %d\n", index + 1);
         g.state = STATE_MENU;
         return;
@@ -132,7 +127,6 @@ void progress_key(unsigned char key)
         if (key >= '1' && key <= '9' && key - '1' < LEVEL_TOTAL) start_run(key - '1');
         else if (confirm) start_run(g.menuSel);
         if (key == 'h') g.hardMode = !g.hardMode;              /* modo dificil (o menu nao muda) */
-        if (key == 'y' && g.hardMode) start_run(SECRET_LEVEL); /* fase secreta, so no dificil */
         break;
 
     case STATE_LEVEL_CLEAR:
